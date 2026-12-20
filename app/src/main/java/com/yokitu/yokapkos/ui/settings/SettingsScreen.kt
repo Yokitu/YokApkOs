@@ -40,7 +40,12 @@ import androidx.compose.ui.unit.dp
 import com.yokitu.yokapkos.AppViewModel
 import com.yokitu.yokapkos.BuildConfig
 import com.yokitu.yokapkos.data.AFFINITY_MAX
+import com.yokitu.yokapkos.data.OFFICIAL_STORY_OWNER
+import com.yokitu.yokapkos.data.OFFICIAL_STORY_PATH
+import com.yokitu.yokapkos.data.OFFICIAL_STORY_REPO
+import com.yokitu.yokapkos.data.OFFICIAL_STORY_SITE
 import com.yokitu.yokapkos.data.OfficialPersona
+import com.yokitu.yokapkos.ui.components.InfoRow
 import com.yokitu.yokapkos.ui.components.SectionCard
 import com.yokitu.yokapkos.ui.components.SettingField
 import com.yokitu.yokapkos.ui.theme.ThemePresets
@@ -79,6 +84,44 @@ fun SettingsScreen(vm: AppViewModel) {
                 } else {
                     vm.setThemeSeed(hex, fromWallpaper = true)
                     vm.notify("已从图片取色：" + hex)
+                }
+            }
+        }
+    }
+
+    // 导出备份：文件名 backup_日期_时间.ykos
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            val text = vm.exportBackup()
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(text.toByteArray())
+                        } ?: error("open failed")
+                    }.isSuccess
+                }
+                vm.notify(if (ok) "备份已保存" else "备份保存失败，换个位置再试")
+            }
+        }
+    }
+
+    // 从备份恢复
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val text = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+                    }.getOrNull()
+                }
+                when {
+                    text == null -> vm.notify("读不到这个文件")
+                    !vm.importBackup(text) -> vm.notify("这不是 YokituOS 的备份文件")
                 }
             }
         }
@@ -150,7 +193,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     Text("保存角色设定")
                 }
                 Text(
-                    text = "自定义角色不读官方剧情（切换时已同步的章节会被清空，内置示例保留）；要读自己的剧情，在下面的同步里换成你自己的仓库。",
+                    text = "自定义角色不读官方剧情（切换时已同步的章节会被清空）；要读自己的剧情，在下面的同步里换成你自己的仓库。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -211,20 +254,33 @@ fun SettingsScreen(vm: AppViewModel) {
                 "先走网站直链，不通再换 GitHub / CDN 线路"
             },
         ) {
-            SettingField(label = "Owner", value = owner, onValueChange = { owner = it })
-            SettingField(label = "Repo", value = repo, onValueChange = { repo = it })
-            SettingField(
-                label = "路径",
-                value = path,
-                onValueChange = { path = it },
-                placeholder = "Tirvod/YokituAPK_OS",
-            )
-            SettingField(
-                label = "加速域名",
-                value = site,
-                onValueChange = { site = it },
-                placeholder = "tiry.itlaozai.top",
-            )
+            if (vm.isCustomPersona) {
+                SettingField(label = "Owner", value = owner, onValueChange = { owner = it })
+                SettingField(label = "Repo", value = repo, onValueChange = { repo = it })
+                SettingField(
+                    label = "路径",
+                    value = path,
+                    onValueChange = { path = it },
+                    placeholder = "Tirvod/YokituAPK_OS",
+                )
+                SettingField(
+                    label = "加速域名",
+                    value = site,
+                    onValueChange = { site = it },
+                    placeholder = "tiry.itlaozai.top",
+                )
+            } else {
+                // 官方 Yocitu 人设：剧情路径锁死，用户不能改
+                InfoRow("Owner", OFFICIAL_STORY_OWNER)
+                InfoRow("Repo", OFFICIAL_STORY_REPO)
+                InfoRow("路径", OFFICIAL_STORY_PATH)
+                InfoRow("加速域名", OFFICIAL_STORY_SITE)
+                Text(
+                    text = "官方 Yocitu 人设下路径是锁定的，改不了；想换成自己的仓库，先在「角色」里切到自定义。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+            }
             Button(
                 onClick = { vm.syncStories(owner, repo, path, site) },
                 enabled = !vm.syncBusy,
@@ -334,13 +390,30 @@ fun SettingsScreen(vm: AppViewModel) {
             OutlinedButton(onClick = { vm.resetProgress() }, modifier = Modifier.fillMaxWidth()) {
                 Text("重置好感度与进度")
             }
+            OutlinedButton(
+                onClick = { exportLauncher.launch("backup_" + backupStamp() + ".ykos") },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("导出备份（backup_日期_时间.ykos）")
+            }
+            OutlinedButton(
+                onClick = { importLauncher.launch(arrayOf("*/*")) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("从备份恢复")
+            }
+            Text(
+                text = "备份里放着设置、聊天记录和进度，也会带上 API Key，别随便发给别人。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+            )
             OutlinedButton(onClick = { vm.replayOnboarding() }, modifier = Modifier.fillMaxWidth()) {
                 Text("重新观看新手引导")
             }
         }
 
         Text(
-            text = "APK OS " + BuildConfig.VERSION_NAME + " · 构建 " + BuildConfig.BUILD_TAG + " · Tiry 团队 · MIT License",
+            text = "YokituOS " + BuildConfig.VERSION_NAME + " · 构建 " + BuildConfig.BUILD_TAG + " · Tiry 团队 · MIT License",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.outline,
             modifier = Modifier.padding(bottom = 8.dp),
@@ -356,6 +429,10 @@ private fun ThemeChip(label: String, mode: Int, vm: AppViewModel) {
         label = { Text(label) },
     )
 }
+
+/** 备份文件名里的日期+时间，形如 20261220_2157 */
+private fun backupStamp(): String =
+    SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
 
 private fun formatTime(timestamp: Long): String {
     if (timestamp <= 0L) return "从未同步"

@@ -183,7 +183,7 @@ private fun ChatHeader(vm: AppViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "APK OS",
+                    text = "YokituOS",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -369,13 +369,13 @@ private fun EmptyChat(vm: AppViewModel) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = "APK OS",
+            text = "YokituOS",
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.primary,
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = vm.settings.userName.ifBlank { "你" } + "，屏幕已经亮着了。\n" + vm.personaName + " 在等你开口。",
+            text = vm.settings.userName.ifBlank { "你" } + "，屏幕已经亮着。\n" + vm.personaName + " 在等你开口。",
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -462,9 +462,25 @@ private fun AiInputRow(vm: AppViewModel) {
 
 @Composable
 private fun StartBar(vm: AppViewModel) {
-    val story = vm.activeStory ?: vm.stories.firstOrNull()
-    if (story == null) {
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+    val story = vm.activeStory ?: vm.nextStory
+    when {
+        // 全部章节都读完了：只留一句「敬请期待」，不会又从头重来
+        story == null && vm.stories.isNotEmpty() -> Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(text = "敬请期待", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "所有章节都读完了，后面的故事还在写。想重读一遍，可以在「设置 → 数据」里重置进度。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        story == null -> Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        ) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(text = "还没有可用剧情", style = MaterialTheme.typography.titleSmall)
                 Text(
@@ -474,9 +490,9 @@ private fun StartBar(vm: AppViewModel) {
                 )
             }
         }
-    } else {
-        Button(onClick = { vm.startStory(story) }, modifier = Modifier.fillMaxWidth()) {
-            Text("开始《" + story.title + "》")
+
+        else -> Button(onClick = { vm.startStory(story) }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (vm.messages.isEmpty()) "开始《" + story.title + "》" else "接着读《" + story.title + "》")
         }
     }
 }
