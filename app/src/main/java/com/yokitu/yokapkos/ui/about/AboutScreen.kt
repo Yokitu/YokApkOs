@@ -45,7 +45,7 @@ fun AboutScreen() {
 
         SectionCard(title = "这是什么") {
             Text(
-                text = "一个 Android App，名字叫「APK OS」，并不是真的操作系统镜像。里面住着 Yocitu —— Yokitu 的分身，在这里可以跟她聊天、读剧情。",
+                text = "一个 Android App，名字叫「APK OS」，并不是真的操作系统镜像。里面住着 Yocitu —— Yokitu 的分身，在这里可以跟他聊天、读剧情。",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(

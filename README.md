@@ -6,7 +6,7 @@
 
 ## 📖 这是什么？
 
-**YokApkOs** 是一个面向 Android 的 App，里面住着 **Yocitu** —— Yokitu 的分身。
+**YokApkOs** 是一个面向 Android 的 App，里面住着 **Yocitu** —— Yokitu 的分身（男生）。
 
 在这里，你可以通过这个伪操作系统（就是个 apk，不要当真啦～）和 Yocitu 聊天，体验另一世界观下的独特交互。
 
@@ -18,7 +18,7 @@
 | --- | --- |
 | **开始（初次引导）** | 欢迎页 → 新手教程（聊天 / 剧情 / AI / 好感度）→ 起用户名 |
 | **主页** | 聊天窗口：旁白、Yocitu 台词、选项、继续按钮；顶栏显示章节与好感度；可在「剧情 / AI」间切换 |
-| **Yocitu** | 她的介绍、世界观、相处方式、当前好感度 / 对话数 |
+| **Yocitu** | 他的介绍、世界观、相处方式、当前好感度 / 对话数 |
 | **设置** | 用户名、AI 接口（Base URL / Key / 模型 / 人设补充）、剧情同步、主题、清空数据 |
 | **关于** | 版本、项目介绍、相关链接、技术栈、团队、协议 |
 
@@ -26,6 +26,10 @@
 - **AI 模式**：填任意 OpenAI 兼容接口即可自由对话，和剧情共用一个聊天窗口（AI 模式不加减好感度）。
 - **剧情同步**：从 GitHub 目录手动拉取全部剧情 JSON，之后离线可读；App 内置一章示例。
 - **本地优先**：用户名、聊天记录、好感度、API Key 全存在本机，无广告、不收集数据。
+
+## 📦 下载 APK
+
+每次 push 到 `main` 都会自动构建并发布到 [Releases](https://github.com/Yokitu/YokApkOs/releases/tag/nightly)（tag：`nightly`），直接下 `app-debug.apk` 安装即可（debug 签名）。
 
 ## 📝 剧情怎么写
 
@@ -88,7 +92,7 @@ app/src/main/assets/stories/   # 内置示例剧情
 
 ## 🔨 构建
 
-仓库自带 GitHub Actions（`.github/workflows/android.yml`）：每次 push 到 `main` 会自动构建 debug 与 release（debug 签名）APK，在 Actions 运行页面的 **Artifacts** 里下载 `YokApkOs-debug` 即可安装。
+仓库自带 GitHub Actions（`.github/workflows/android.yml`）：每次 push 到 `main` 会自动构建 debug 与 release（debug 签名）APK，并在 Actions 运行页面的 **Artifacts** 里提供下载。
 
 本地构建需要 JDK 17 + Android SDK 35：
 

@@ -134,14 +134,14 @@ private fun IntroStep() {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            text = "这里住着 Yocitu —— Yokitu 的分身。屏幕亮起来的时候，她就在那儿。",
+            text = "这里住着 Yocitu —— Yokitu 的分身。屏幕亮起来的时候，他就在那儿。",
             style = MaterialTheme.typography.bodyLarge,
         )
         SectionCard(title = "你会遇到") {
             Bullet("主页是一个聊天窗口，所有对话都在里面")
             Bullet("剧情模式：点「继续」推进，遇到选项就选一个")
             Bullet("AI 模式：填上自己的 API，就能自由聊天")
-            Bullet("Yocitu 页：她的介绍和一点设定")
+            Bullet("Yocitu 页：他的介绍和一点设定")
         }
         Text(
             text = "下一步讲怎么开始。",

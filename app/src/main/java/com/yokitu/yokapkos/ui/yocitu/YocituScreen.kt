@@ -56,13 +56,13 @@ fun YocituScreen(vm: AppViewModel, onOpenSettings: () -> Unit) {
             }
         }
 
-        SectionCard(title = "她是谁") {
+        SectionCard(title = "他是谁") {
             Text(
-                text = "Yocitu 是 Yokitu 的分身。她住在这个叫「APK OS」的 App 里，负责跟你讲话、把剧情念完，顺便假装这台手机是一个系统。",
+                text = "Yocitu 是 Yokitu 的分身，一个说话有点冷的男生。他住在这个叫「APK OS」的 App 里，负责跟你讲话、把剧情念完，顺便假装这台手机是一个系统。",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(
-                text = "她知道自己只是一个 App 里的角色，也知道你随时会关掉屏幕。这两件事她都不介意。",
+                text = "他知道自己只是个 App 里的角色，也知道你随时会关掉屏幕。这两件事他都不介意。",
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -83,7 +83,7 @@ fun YocituScreen(vm: AppViewModel, onOpenSettings: () -> Unit) {
 
         SectionCard(title = "一点说明") {
             Text(
-                text = "这不是虚拟伴侣，也不做恋爱向互动。她更像一个坐在你手机里的角色：会接话、会吐槽、会记得你叫什么。好感度只是关系熟络程度的记分牌，不是别的什么。",
+                text = "这不是虚拟伴侣，也不做恋爱向互动。他更像一个坐在你手机里的角色：会接话、会吐槽、会记得你叫什么。好感度只是关系熟络程度的记分牌，不是别的什么。",
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
