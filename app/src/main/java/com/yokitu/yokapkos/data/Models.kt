@@ -111,6 +111,19 @@ data class Story(
     }
 }
 
+/**
+ * 按好感度条件出场的台词组：命中的第一条（且 lines 不为空）会取代节点的 lines，
+ * 没写 variants 或一条都不命中时，还是用节点的 lines。旧剧情 JSON 不用改。
+ */
+@Serializable
+data class StoryVariant(
+    /** 好感度不低于这个值才命中，默认 0 */
+    val minAffinity: Int = AFFINITY_MIN,
+    /** 好感度不高于这个值才命中，默认 1000 */
+    val maxAffinity: Int = AFFINITY_MAX,
+    val lines: List<String> = emptyList(),
+)
+
 @Serializable
 data class StoryNode(
     val id: String = "",
@@ -119,6 +132,8 @@ data class StoryNode(
     val affinity: Int = 0,
     val next: String? = null,
     val choices: List<StoryChoice> = emptyList(),
+    /** 按好感度分支的台词组，可选；从上到下匹配第一条 */
+    val variants: List<StoryVariant> = emptyList(),
 )
 
 @Serializable
@@ -126,4 +141,23 @@ data class StoryChoice(
     val text: String = "",
     val next: String = "",
     val affinity: Int = 0,
-)
+    /** 好感度不低于这个值才显示这个选项，默认 0（旧剧情不写也能正常显示） */
+    val minAffinity: Int = AFFINITY_MIN,
+    /** 好感度不高于这个值才显示这个选项，默认 1000 */
+    val maxAffinity: Int = AFFINITY_MAX,
+) {
+    fun available(affinity: Int): Boolean = affinity in minAffinity..maxAffinity
+}
+
+fun StoryVariant.matches(affinity: Int): Boolean = affinity in minAffinity..maxAffinity
+
+/** 当前好感度下这个节点该说的台词。 */
+fun StoryNode.linesFor(affinity: Int): List<String> =
+    variants.firstOrNull { it.matches(affinity) && it.lines.isNotEmpty() }?.lines ?: lines
+
+/** 当前好感度下能看到的选项。 */
+fun StoryNode.choicesFor(affinity: Int): List<StoryChoice> = choices.filter { it.available(affinity) }
+
+/** 把台词里的 {user_name} 换成用户自己起的名字。 */
+fun String.fillUserName(userName: String): String =
+    if (contains("{user_name}")) replace("{user_name}", userName.ifBlank { "你" }) else this

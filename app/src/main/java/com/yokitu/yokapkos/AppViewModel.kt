@@ -22,6 +22,9 @@ import com.yokitu.yokapkos.data.SavePoint
 import com.yokitu.yokapkos.data.Story
 import com.yokitu.yokapkos.data.StoryChoice
 import com.yokitu.yokapkos.data.StoryNode
+import com.yokitu.yokapkos.data.choicesFor
+import com.yokitu.yokapkos.data.fillUserName
+import com.yokitu.yokapkos.data.linesFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -83,7 +86,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var toast by mutableStateOf<String?>(null)
         private set
 
-    /** 正在逐字打字的Yocitu消息 id */
+    /** 正在逐字打字的角色消息 id */
     var typingId by mutableStateOf<String?>(null)
         private set
 
@@ -105,7 +108,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val activeStory: Story?
         get() = stories.firstOrNull { it.id == storyId }
 
-    /** 接下来该读的章节：没开始过就是第一章，全部读完就是 null。 */
+    /** 接下来该读的章节：没开始过是第一章，全部读完是 null。 */
     val nextStory: Story?
         get() {
             if (allDone) return null
@@ -117,8 +120,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val activeNode: StoryNode?
         get() = activeStory?.node(nodeId)
 
+    /** 当前节点在当前好感度下该说的台词（旧剧情没写 variants 时就是 lines） */
+    val currentLines: List<String>
+        get() = activeNode?.linesFor(affinity).orEmpty()
+
     val visibleChoices: List<StoryChoice>
-        get() = if (awaitingChoice) activeNode?.choices.orEmpty() else emptyList()
+        get() = if (awaitingChoice) activeNode?.choicesFor(affinity).orEmpty() else emptyList()
 
     private var persistJob: Job? = null
 
@@ -260,18 +267,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun advanceStory() {
         val story = activeStory ?: return
         val node = activeNode ?: return
+        val lines = node.linesFor(affinity)
 
-        if (revealed < node.lines.size) {
-            addMessage(ChatRole.YOCITU, node.lines[revealed])
+        if (revealed < lines.size) {
+            addMessage(ChatRole.YOCITU, lines[revealed])
             revealed += 1
-            if (revealed >= node.lines.size && node.choices.isNotEmpty()) {
+            if (revealed >= lines.size && node.choicesFor(affinity).isNotEmpty()) {
                 awaitingChoice = true
             }
             persist()
             return
         }
 
-        if (node.choices.isNotEmpty()) {
+        // 选项全部被好感度条件挡住时，不卡在这里，直接往下走
+        if (node.choicesFor(affinity).isNotEmpty()) {
             awaitingChoice = true
             persist()
             return
@@ -312,7 +321,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         nodeId = node.id
         revealed = 0
-        awaitingChoice = node.lines.isEmpty() && node.choices.isNotEmpty()
+        val lines = node.linesFor(affinity)
+        val choices = node.choicesFor(affinity)
+        awaitingChoice = lines.isEmpty() && choices.isNotEmpty()
 
         // 进门好感度：同一章节的同一节点只发一次，避免来回跑重复领
         if (node.affinity != 0) {
@@ -325,7 +336,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         if (node.narration.isNotBlank()) addMessage(ChatRole.NARRATION, node.narration)
 
-        if (node.lines.isEmpty() && node.choices.isEmpty() && node.next.isNullOrBlank()) {
+        if (lines.isEmpty() && choices.isEmpty() && node.next.isNullOrBlank()) {
             finishChapter()
             return
         }
@@ -605,11 +616,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         allDone = allDone,
     )
 
+    /** 所有发给界面的文字都过一遍 {user_name} 替换 */
     private fun addMessage(role: ChatRole, text: String) {
         val message = ChatMessage(
             id = UUID.randomUUID().toString(),
             role = role.name,
-            text = text,
+            text = text.fillUserName(settings.userName),
             at = System.currentTimeMillis(),
             snap = if (role == ChatRole.USER) currentSavePoint() else null,
         )
