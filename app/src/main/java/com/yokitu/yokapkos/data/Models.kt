@@ -2,6 +2,10 @@ package com.yokitu.yokapkos.data
 
 import kotlinx.serialization.Serializable
 
+/** 好感度上下限，与 docs/STORY_FORMAT.md 保持一致。 */
+const val AFFINITY_MIN = 0
+const val AFFINITY_MAX = 1000
+
 /** 全部本地设置，整体以一个 JSON 存在 DataStore 里。 */
 @Serializable
 data class AppSettings(
@@ -9,18 +13,29 @@ data class AppSettings(
     val onboarded: Boolean = false,
     /** 0 = 跟随系统，1 = 浅色，2 = 深色 */
     val themeMode: Int = 0,
+    /** 主题色种子，形如 #4DD0B1；不再锁死绿色 */
+    val themeSeed: String = "#4DD0B1",
+    /** 0 = 预设/手选色值，1 = 从壁纸取色 */
+    val themeSeedSource: Int = 0,
     val aiBaseUrl: String = "https://api.openai.com/v1",
     val aiApiKey: String = "",
     val aiModel: String = "gpt-4o-mini",
     val aiPersona: String = "",
     val useAiMode: Boolean = false,
+    /** 0 = Yocitu（官方，人设不可改），1 = 自定义角色 */
+    val personaMode: Int = 0,
+    val customName: String = "自定义角色",
+    val customPersona: String = "",
     val storyOwner: String = "Yokitu",
     val storyRepo: String = "TiryWebsite",
     val storyPath: String = "Tirvod/YokituAPK_OS",
     /** 剧情同步的加速域名（Pages 自定义域名），留空则只走 GitHub 官方线路 */
     val storySite: String = "tiry.itlaozai.top",
     val lastSyncAt: Long = 0L,
-)
+) {
+    val isCustomPersona: Boolean get() = personaMode == 1
+    val displayName: String get() = if (isCustomPersona) customName.ifBlank { "自定义角色" } else "Yocitu"
+}
 
 enum class ChatRole {
     NARRATION,
@@ -29,12 +44,24 @@ enum class ChatRole {
     SYSTEM,
 }
 
+/** 一条消息产生之前的存档点，用来做撤回。 */
+@Serializable
+data class SavePoint(
+    val affinity: Int = 0,
+    val storyId: String? = null,
+    val nodeId: String? = null,
+    val revealed: Int = 0,
+    val awaitingChoice: Boolean = false,
+    val claimed: List<String> = emptyList(),
+)
+
 @Serializable
 data class ChatMessage(
     val id: String,
     val role: String,
     val text: String,
     val at: Long,
+    val snap: SavePoint? = null,
 )
 
 fun String.toChatRole(): ChatRole = runCatching { ChatRole.valueOf(this) }.getOrDefault(ChatRole.SYSTEM)
@@ -47,6 +74,8 @@ data class ChatSave(
     val nodeId: String? = null,
     val revealed: Int = 0,
     val awaitingChoice: Boolean = false,
+    /** 已经领过进门好感度的节点，格式 "storyId/nodeId"，防止重复领取 */
+    val claimedNodes: List<String> = emptyList(),
 )
 
 @Serializable
