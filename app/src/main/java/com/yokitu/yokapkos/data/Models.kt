@@ -6,6 +6,12 @@ import kotlinx.serialization.Serializable
 const val AFFINITY_MIN = 0
 const val AFFINITY_MAX = 1000
 
+/** 官方剧情目录：Yocitu 人设下锁定，用户改不了；自定义角色才能换成自己的仓库。 */
+const val OFFICIAL_STORY_OWNER = "Yokitu"
+const val OFFICIAL_STORY_REPO = "TiryWebsite"
+const val OFFICIAL_STORY_PATH = "Tirvod/YokituAPK_OS"
+const val OFFICIAL_STORY_SITE = "tiry.itlaozai.top"
+
 /** 全部本地设置，整体以一个 JSON 存在 DataStore 里。 */
 @Serializable
 data class AppSettings(
@@ -26,11 +32,11 @@ data class AppSettings(
     val personaMode: Int = 0,
     val customName: String = "自定义角色",
     val customPersona: String = "",
-    val storyOwner: String = "Yokitu",
-    val storyRepo: String = "TiryWebsite",
-    val storyPath: String = "Tirvod/YokituAPK_OS",
+    val storyOwner: String = OFFICIAL_STORY_OWNER,
+    val storyRepo: String = OFFICIAL_STORY_REPO,
+    val storyPath: String = OFFICIAL_STORY_PATH,
     /** 剧情同步的加速域名（Pages 自定义域名），留空则只走 GitHub 官方线路 */
-    val storySite: String = "tiry.itlaozai.top",
+    val storySite: String = OFFICIAL_STORY_SITE,
     val lastSyncAt: Long = 0L,
 ) {
     val isCustomPersona: Boolean get() = personaMode == 1
@@ -53,6 +59,8 @@ data class SavePoint(
     val revealed: Int = 0,
     val awaitingChoice: Boolean = false,
     val claimed: List<String> = emptyList(),
+    /** 是否已经把所有章节读完（读完就停在「敬请期待」，不再从头重来） */
+    val allDone: Boolean = false,
 )
 
 @Serializable
@@ -76,6 +84,18 @@ data class ChatSave(
     val awaitingChoice: Boolean = false,
     /** 已经领过进门好感度的节点，格式 "storyId/nodeId"，防止重复领取 */
     val claimedNodes: List<String> = emptyList(),
+    /** 全部章节读完后为 true，首页只显示「敬请期待」 */
+    val allDone: Boolean = false,
+)
+
+/** 备份文件（*.ykos）：设置 + 聊天存档一起打包，换机/重装前导出一份。 */
+@Serializable
+data class BackupFile(
+    val app: String = "YokituOS",
+    val version: Int = 1,
+    val exportedAt: Long = 0L,
+    val settings: AppSettings = AppSettings(),
+    val chat: ChatSave = ChatSave(),
 )
 
 @Serializable

@@ -9,9 +9,14 @@ import androidx.lifecycle.viewModelScope
 import com.yokitu.yokapkos.data.AFFINITY_MAX
 import com.yokitu.yokapkos.data.AFFINITY_MIN
 import com.yokitu.yokapkos.data.AppSettings
+import com.yokitu.yokapkos.data.BackupFile
 import com.yokitu.yokapkos.data.ChatMessage
 import com.yokitu.yokapkos.data.ChatRole
 import com.yokitu.yokapkos.data.ChatSave
+import com.yokitu.yokapkos.data.OFFICIAL_STORY_OWNER
+import com.yokitu.yokapkos.data.OFFICIAL_STORY_PATH
+import com.yokitu.yokapkos.data.OFFICIAL_STORY_REPO
+import com.yokitu.yokapkos.data.OFFICIAL_STORY_SITE
 import com.yokitu.yokapkos.data.OfficialPersona
 import com.yokitu.yokapkos.data.SavePoint
 import com.yokitu.yokapkos.data.Story
@@ -22,6 +27,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import java.util.UUID
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -61,6 +67,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var awaitingChoice by mutableStateOf(false)
         private set
 
+    /** 全部章节都读完了：首页只留「敬请期待」，不会又从第一章重来 */
+    var allDone by mutableStateOf(false)
+        private set
+
     var loading by mutableStateOf(true)
         private set
 
@@ -95,6 +105,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val activeStory: Story?
         get() = stories.firstOrNull { it.id == storyId }
 
+    /** 接下来该读的章节：没开始过就是第一章，全部读完就是 null。 */
+    val nextStory: Story?
+        get() {
+            if (allDone) return null
+            val current = storyId ?: return stories.firstOrNull()
+            val index = stories.indexOfFirst { it.id == current }
+            return if (index >= 0 && index + 1 < stories.size) stories[index + 1] else null
+        }
+
     val activeNode: StoryNode?
         get() = activeStory?.node(nodeId)
 
@@ -118,6 +137,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             nodeId = save.nodeId
             revealed = save.revealed
             awaitingChoice = save.awaitingChoice
+            allDone = save.allDone
             loading = false
         }
     }
@@ -168,7 +188,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         toast = "角色设定已保存"
     }
 
-    /** 0 = 官方 Yocitu，1 = 自定义角色。切模式会清掉已同步的剧情（内置示例保留）。 */
+    /** 0 = 官方 Yocitu，1 = 自定义角色。切模式会清掉已同步的剧情。 */
     fun setPersonaMode(mode: Int) {
         if (settings.personaMode == mode) return
         updateSettings { it.copy(personaMode = mode) }
@@ -181,6 +201,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             awaitingChoice = false
             typingId = null
             claimed = emptyList()
+            allDone = false
             toast = if (mode == 1) "已切到自定义角色：官方剧情已清空" else "已切回 Yocitu：可以重新同步官方剧情"
             persist()
         }
@@ -215,7 +236,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 stories = withContext(Dispatchers.IO) { storyRepository.loadAll() }
             }
             if (messages.isEmpty()) {
-                addMessage(ChatRole.SYSTEM, "APK OS 启动完成")
+                addMessage(ChatRole.SYSTEM, "YokituOS 启动完成")
                 val first = stories.firstOrNull()
                 if (first == null) {
                     addMessage(ChatRole.NARRATION, "这里还没有剧情文件。去「设置 → 剧情同步」同步一点故事回来吧。")
@@ -231,6 +252,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startStory(story: Story) {
         storyId = story.id
+        allDone = false
         addMessage(ChatRole.SYSTEM, "章节开始 · " + story.title)
         enterNode(story, story.start)
     }
@@ -257,11 +279,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         val next = node.next
         if (next.isNullOrBlank()) {
-            addMessage(ChatRole.SYSTEM, "—— 本章结束 ——")
-            nodeId = null
-            revealed = 0
-            awaitingChoice = false
-            persist()
+            finishChapter()
             return
         }
         enterNode(story, next)
@@ -275,10 +293,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         val next = choice.next
         if (next.isBlank()) {
-            addMessage(ChatRole.SYSTEM, "—— 本章结束 ——")
-            nodeId = null
-            revealed = 0
-            persist()
+            finishChapter()
             return
         }
         enterNode(story, next)
@@ -311,10 +326,41 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (node.narration.isNotBlank()) addMessage(ChatRole.NARRATION, node.narration)
 
         if (node.lines.isEmpty() && node.choices.isEmpty() && node.next.isNullOrBlank()) {
-            addMessage(ChatRole.SYSTEM, "—— 本章结束 ——")
-            nodeId = null
+            finishChapter()
+            return
         }
         persist()
+    }
+
+    /**
+     * 一章读完：自动接着读下一章；后面没有章节了就停在「敬请期待」，
+     * 不再把用户丢回第一章重来。
+     */
+    private fun finishChapter() {
+        val current = activeStory
+        val index = stories.indexOfFirst { it.id == current?.id }
+        val next = if (index >= 0 && index + 1 < stories.size) stories[index + 1] else null
+
+        nodeId = null
+        revealed = 0
+        awaitingChoice = false
+        typingId = null
+
+        if (next != null) {
+            addMessage(
+                ChatRole.SYSTEM,
+                "——《" + (current?.title ?: "本章") + "》完 · 接着读《" + next.title + "》——",
+            )
+            storyId = next.id
+            allDone = false
+            enterNode(next, next.start)
+        } else {
+            addMessage(ChatRole.SYSTEM, "——《" + (current?.title ?: "本章") + "》完——")
+            addMessage(ChatRole.NARRATION, "后面的章节还在写，敬请期待。")
+            storyId = null
+            allDone = true
+            persist()
+        }
     }
 
     private fun applyAffinity(delta: Int) {
@@ -343,6 +389,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             revealed = snap.revealed
             awaitingChoice = snap.awaitingChoice
             claimed = snap.claimed
+            allDone = snap.allDone
         }
         messages = messages.take(index)
         typingId = null
@@ -423,13 +470,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun syncStories(owner: String, repo: String, path: String, site: String) {
         if (syncBusy) return
-        if (owner.isBlank() || repo.isBlank()) {
+        // 官方 Yocitu 人设下路径是锁死的，只认官方目录；自定义角色才用用户填的仓库
+        val o = if (isCustomPersona) owner.trim() else OFFICIAL_STORY_OWNER
+        val r = if (isCustomPersona) repo.trim() else OFFICIAL_STORY_REPO
+        val pa = if (isCustomPersona) path.trim() else OFFICIAL_STORY_PATH
+        val si = if (isCustomPersona) site.trim() else OFFICIAL_STORY_SITE
+        if (o.isBlank() || r.isBlank()) {
             toast = if (isCustomPersona) "自定义角色：请填上你自己的仓库 owner / repo" else "请先填写仓库 owner / repo"
             return
         }
         syncBusy = true
         viewModelScope.launch {
-            runCatching { storySyncer.sync(owner, repo, path, site) }
+            runCatching { storySyncer.sync(o, r, pa, si) }
                 .onSuccess { result ->
                     val saved = withContext(Dispatchers.IO) {
                         storyRepository.clearSynced()
@@ -438,10 +490,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     stories = withContext(Dispatchers.IO) { storyRepository.loadAll() }
                     updateSettings {
                         it.copy(
-                            storyOwner = owner.trim(),
-                            storyRepo = repo.trim(),
-                            storyPath = path.trim(),
-                            storySite = site.trim(),
+                            storyOwner = o,
+                            storyRepo = r,
+                            storyPath = pa,
+                            storySite = si,
                             lastSyncAt = System.currentTimeMillis(),
                         )
                     }
@@ -466,9 +518,64 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             awaitingChoice = false
             claimed = emptyList()
             typingId = null
+            allDone = false
             toast = "聊天记录已清空"
             persist()
         }
+    }
+
+    // ---------- 备份 ----------
+
+    private val backupJson = Json {
+        prettyPrint = true
+        encodeDefaults = true
+        ignoreUnknownKeys = true
+    }
+
+    /** 把设置 + 聊天存档打包成 *.ykos 备份文本。 */
+    fun exportBackup(): String {
+        val file = BackupFile(
+            exportedAt = System.currentTimeMillis(),
+            settings = settings,
+            chat = ChatSave(
+                messages = messages,
+                affinity = affinity,
+                storyId = storyId,
+                nodeId = nodeId,
+                revealed = revealed,
+                awaitingChoice = awaitingChoice,
+                claimedNodes = claimed,
+                allDone = allDone,
+            ),
+        )
+        return backupJson.encodeToString(BackupFile.serializer(), file)
+    }
+
+    /** 读回备份：设置、聊天记录、好感度、进度一起恢复。解析失败返回 false。 */
+    fun importBackup(text: String): Boolean {
+        val data = runCatching {
+            backupJson.decodeFromString(BackupFile.serializer(), text)
+        }.getOrNull() ?: return false
+
+        settings = data.settings
+        messages = data.chat.messages
+        affinity = data.chat.affinity.coerceIn(AFFINITY_MIN, AFFINITY_MAX)
+        storyId = data.chat.storyId
+        nodeId = data.chat.nodeId
+        revealed = data.chat.revealed
+        awaitingChoice = data.chat.awaitingChoice
+        claimed = data.chat.claimedNodes
+        allDone = data.chat.allDone
+        typingId = null
+        affinityPing = null
+
+        viewModelScope.launch {
+            settingsStore.save(settings)
+            chatStore.save(data.chat)
+            stories = withContext(Dispatchers.IO) { storyRepository.loadAll() }
+            toast = "已从备份恢复"
+        }
+        return true
     }
 
     fun resetProgress() {
@@ -480,6 +587,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         awaitingChoice = false
         claimed = emptyList()
         typingId = null
+        allDone = false
         affinityPing = null
         toast = "进度已重置"
         persist()
@@ -494,6 +602,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         revealed = revealed,
         awaitingChoice = awaitingChoice,
         claimed = claimed,
+        allDone = allDone,
     )
 
     private fun addMessage(role: ChatRole, text: String) {
@@ -517,6 +626,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             revealed = revealed,
             awaitingChoice = awaitingChoice,
             claimedNodes = claimed,
+            allDone = allDone,
         )
         persistJob?.cancel()
         persistJob = viewModelScope.launch {
