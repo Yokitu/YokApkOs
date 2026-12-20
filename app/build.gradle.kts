@@ -13,12 +13,26 @@ android {
         applicationId = "com.yokitu.yokapkos"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         // CI 会传 -PbuildTag=b<run>-<sha>，装到手机上能在「关于」里看到，方便确认是不是新版
         val buildTag = (project.findProperty("buildTag") as String?) ?: "local"
         buildConfigField("String", "BUILD_TAG", "\"$buildTag\"")
         vectorDrawables { useSupportLibrary = true }
+    }
+
+    // 固定签名：仓库里 ci/release.jks（由 ci/release-keystore.b64 解出来）签所有版本，
+    // 这样新包能直接覆盖安装，不用每次卸载重装。
+    signingConfigs {
+        create("releaseKey") {
+            val store = rootProject.file("ci/release.jks")
+            if (store.exists()) {
+                storeFile = store
+                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "yokituos"
+                keyAlias = System.getenv("KEY_ALIAS") ?: "yokitu"
+                keyPassword = System.getenv("KEY_PASSWORD") ?: "yokituos"
+            }
+        }
     }
 
     buildTypes {
@@ -29,7 +43,13 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            val store = rootProject.file("ci/release.jks")
+            signingConfig = if (store.exists()) {
+                signingConfigs.getByName("releaseKey")
+            } else {
+                // 本地没放 keystore 时退回 debug 签名，只影响本地调试
+                signingConfigs.getByName("debug")
+            }
         }
     }
 
