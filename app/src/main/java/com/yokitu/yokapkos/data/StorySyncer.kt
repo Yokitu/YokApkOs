@@ -74,14 +74,16 @@ class StorySyncer {
             .header("User-Agent", "YokApkOs-Android")
             .build()
 
-        client.newCall(request).execute().use { response ->
-            val body = response.body?.string().orEmpty()
-            when {
-                response.code == 404 -> error("仓库或路径不存在（404）")
-                response.code == 403 -> error("GitHub 拒绝访问（403），可能请求太频繁")
-                !response.isSuccessful -> error("HTTP " + response.code)
-                else -> return body
-            }
+        val response = client.newCall(request).execute()
+        val body = response.body?.string().orEmpty()
+        val code = response.code
+        response.close()
+
+        when {
+            code == 404 -> error("仓库或路径不存在（404）")
+            code == 403 -> error("GitHub 拒绝访问（403），可能请求太频繁")
+            code !in 200..299 -> error("HTTP " + code)
         }
+        return body
     }
 }

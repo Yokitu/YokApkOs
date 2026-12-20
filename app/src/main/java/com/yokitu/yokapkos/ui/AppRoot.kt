@@ -3,6 +3,7 @@ package com.yokitu.yokapkos.ui
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
@@ -54,6 +55,7 @@ fun AppRoot(vm: AppViewModel) {
     YokTheme(darkTheme = dark) {
         val snackbarHostState = remember { SnackbarHostState() }
         val toast = vm.toast
+
         LaunchedEffect(toast) {
             if (toast != null) {
                 snackbarHostState.showSnackbar(toast)
@@ -96,17 +98,22 @@ private fun MainShell(vm: AppViewModel, snackbarHostState: SnackbarHostState) {
                 }
             }
         },
-    ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().then(Modifier)) {
-            when (tab) {
-                AppTab.Home -> Box(modifier = Modifier.fillMaxSize().padding(padding)) { ChatScreen(vm) }
-                AppTab.Yocitu -> Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-                    YocituScreen(vm, onOpenSettings = { tab = AppTab.Settings })
-                }
-                AppTab.Settings -> Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-                    SettingsScreen(vm, snackbarHostState)
-                }
-                AppTab.About -> Box(modifier = Modifier.fillMaxSize().padding(padding)) { AboutScreen() }
+    ) { paddingValues ->
+        when (tab) {
+            AppTab.Home -> Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
+                ChatScreen(vm)
+            }
+
+            AppTab.Yocitu -> Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
+                YocituScreen(vm, onOpenSettings = { tab = AppTab.Settings })
+            }
+
+            AppTab.Settings -> Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
+                SettingsScreen(vm)
+            }
+
+            AppTab.About -> Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
+                AboutScreen()
             }
         }
     }
