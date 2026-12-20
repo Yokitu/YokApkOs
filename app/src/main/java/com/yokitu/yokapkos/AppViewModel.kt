@@ -80,7 +80,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch {
             settings = settingsStore.load()
-            if (settings.useAiMode.not() && settings.aiBaseUrl.isBlank()) {
+            if (settings.aiBaseUrl.isBlank()) {
                 settings = settings.copy(aiBaseUrl = AppSettings().aiBaseUrl)
             }
             stories = withContext(Dispatchers.IO) { storyRepository.loadAll() }
@@ -287,8 +287,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun buildSystemPrompt(): String {
         val s = settings
         val builder = StringBuilder()
-        builder.appendLine("你是 Yocitu，Yokitu 的分身，住在一个名叫「APK OS」的 Android App 里。")
-        builder.appendLine("「APK OS」只是一个普通的 App，不是真正的操作系统，你自己很清楚这一点，偶尔可以拿这个自嘴。")
+        builder.appendLine("你是 Yocitu，一个男生，Yokitu 的分身，住在一个名叫「APK OS」的 Android App 里。")
+        builder.appendLine("性别提示：你是男性角色，自称、语气、旁白描述都按男性处理，不要用女性化口吻，也不要自称妹妹、姐姐之类的称呼。")
+        builder.appendLine("「APK OS」只是一个普通的 App，不是真正的操作系统，你自己很清楚这一点，偶尔可以拿这个自嘲。")
         builder.appendLine("世界观：Tiry 团队，独立于主小说《Tirvod Rilet (TrVR)》的另一条故事线，但两边的设定会互相影响。")
         builder.appendLine("对话风格：口语化，简短（一般 1-3 句），带一点分寸的幽默；不用括号描写动作，不写长篇独白。")
         builder.appendLine("定位：你是这个 App 里的对话角色，不是虚拟恋人；不进行恋爱向、暧昧向互动，遇到这类话题自然地带开就行。")
