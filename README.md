@@ -35,7 +35,7 @@
 
 看 **[docs/STORY_FORMAT.md](./docs/STORY_FORMAT.md)**，只有四个东西：`narration`（旁白）、`lines`（Yocitu 的话）、`choices`（选项）、`affinity`（好感度）。
 
-剧情文件放在 **[TiryWebsite/Tirvod/YokituAPK_OS](https://github.com/Yokitu/TiryWebsite/tree/main/Tirvod/YokituAPK_OS)**，App 里「设置 → 剧情同步」点一下就能读到全部有效剧情。
+剧情文件放在 **[TiryWebsite/Tirvod/YokituAPK_OS](https://github.com/Yokitu/TiryWebsite/tree/main/Tirvod/YokituAPK_OS)**，App 里「设置 → 剧情同步」（从 GitHub 或 ）点一下就能读到全部有效剧情。
 
 最小例子：
 
