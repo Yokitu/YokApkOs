@@ -91,3 +91,21 @@ jobs:
             app/build/outputs/apk/debug/app-debug.apk
             APKOS-*.apk
           prerelease: true
+
+      # 每次构建再单独发一个带构建号的 Release：
+      # 「发行版」列表里就会多出一条新记录，手机端看到的一定是新版，不会被 nightly 页的缓存骗到
+      - name: Publish versioned release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.BUILD_TAG }}
+          name: APK OS 0.2.0 · ${{ env.BUILD_TAG }}
+          body: |
+            这一次构建的独立安装包，debug 签名，可直接安装。
+
+            - 版本：0.2.0 · 构建 ${{ env.BUILD_TAG }}
+            - 提交：${{ github.sha }}
+            - 下载：`APKOS-0.2.0-${{ env.BUILD_TAG }}.apk`
+            - 装好后去「关于」页看「构建」后面的字，和这里的构建号一致就是新版
+          files: APKOS-*.apk
+          prerelease: true

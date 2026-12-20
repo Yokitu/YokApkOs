@@ -112,25 +112,10 @@ fun ChatScreen(vm: AppViewModel) {
             }
 
             // 好感度提示放到聊天区顶部，不再挡着底部按钮
-            AnimatedVisibility(
-                visible = ping != null,
+            AffinityPingBubble(
+                ping = ping,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
-                enter = fadeIn() + slideInVertically { -it },
-                exit = fadeOut() + slideOutVertically { -it },
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    tonalElevation = 3.dp,
-                ) {
-                    Text(
-                        text = ping ?: "",
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-            }
+            )
         }
 
         ChatActionArea(vm)
@@ -157,6 +142,33 @@ fun ChatScreen(vm: AppViewModel) {
                 TextButton(onClick = { pendingUndo = null }) { Text("取消") }
             },
         )
+    }
+}
+
+/**
+ * 好感度气泡。单独抽成一个 composable，避免在 Box 里直接调用
+ * AnimatedVisibility 时被 Column 的作用域版本（ColumnScope.AnimatedVisibility）抢到。
+ */
+@Composable
+private fun AffinityPingBubble(ping: String?, modifier: Modifier = Modifier) {
+    AnimatedVisibility(
+        visible = ping != null,
+        modifier = modifier,
+        enter = fadeIn() + slideInVertically { -it },
+        exit = fadeOut() + slideOutVertically { -it },
+    ) {
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            tonalElevation = 3.dp,
+        ) {
+            Text(
+                text = ping ?: "",
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
     }
 }
 
