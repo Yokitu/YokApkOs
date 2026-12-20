@@ -34,11 +34,12 @@ import com.yokitu.yokapkos.ui.home.ChatScreen
 import com.yokitu.yokapkos.ui.onboarding.OnboardingScreen
 import com.yokitu.yokapkos.ui.settings.SettingsScreen
 import com.yokitu.yokapkos.ui.theme.YokTheme
+import com.yokitu.yokapkos.ui.theme.hexToColor
 import com.yokitu.yokapkos.ui.yocitu.YocituScreen
 
 private enum class AppTab(val label: String, val icon: ImageVector) {
     Home("主页", Icons.Filled.Home),
-    Yocitu("Yocitu", Icons.Filled.Person),
+    Yocitu("角色", Icons.Filled.Person),
     Settings("设置", Icons.Filled.Settings),
     About("关于", Icons.Filled.Info),
 }
@@ -51,8 +52,9 @@ fun AppRoot(vm: AppViewModel) {
         2 -> true
         else -> isSystemInDarkTheme()
     }
+    val seed = hexToColor(vm.settings.themeSeed)
 
-    YokTheme(darkTheme = dark) {
+    YokTheme(darkTheme = dark, seed = seed) {
         val snackbarHostState = remember { SnackbarHostState() }
         val toast = vm.toast
 

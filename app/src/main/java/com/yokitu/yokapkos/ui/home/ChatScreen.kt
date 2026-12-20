@@ -1,5 +1,11 @@
 package com.yokitu.yokapkos.ui.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -41,6 +48,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,14 +59,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yokitu.yokapkos.AppViewModel
+import com.yokitu.yokapkos.data.AFFINITY_MAX
 import com.yokitu.yokapkos.data.ChatMessage
 import com.yokitu.yokapkos.data.ChatRole
 import com.yokitu.yokapkos.data.toChatRole
+import kotlinx.coroutines.delay
 
 @Composable
 fun ChatScreen(vm: AppViewModel) {
     val listState = rememberLazyListState()
     val messageCount = vm.messages.size
+    var pendingUndo by remember { mutableStateOf<ChatMessage?>(null) }
+    val ping = vm.affinityPing
 
     LaunchedEffect(messageCount) {
         if (messageCount > 0) {
@@ -66,9 +78,17 @@ fun ChatScreen(vm: AppViewModel) {
         }
     }
 
+    LaunchedEffect(vm.pingStamp) {
+        if (vm.affinityPing != null) {
+            delay(1800)
+            vm.clearPing()
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
         ChatHeader(vm)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (vm.messages.isEmpty()) {
                 EmptyChat(vm)
@@ -80,12 +100,63 @@ fun ChatScreen(vm: AppViewModel) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(items = vm.messages, key = { it.id }) { message ->
-                        MessageItem(message)
+                        MessageItem(
+                            message = message,
+                            personaName = vm.personaName,
+                            animate = message.id == vm.typingId,
+                            onTypingDone = { vm.finishTyping(message.id) },
+                            onUndo = { pendingUndo = message },
+                        )
                     }
                 }
             }
+
+            // 好感度提示放到聊天区顶部，不再挡着底部按钮
+            AnimatedVisibility(
+                visible = ping != null,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
+                enter = fadeIn() + slideInVertically { -it },
+                exit = fadeOut() + slideOutVertically { -it },
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tonalElevation = 3.dp,
+                ) {
+                    Text(
+                        text = ping ?: "",
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
         }
+
         ChatActionArea(vm)
+    }
+
+    val undo = pendingUndo
+    if (undo != null) {
+        AlertDialog(
+            onDismissRequest = { pendingUndo = null },
+            title = { Text("撤回这条消息？") },
+            text = {
+                Text(
+                    "「" + undo.text.take(20) + "」以及它之后的对话都会被删掉，" +
+                        "好感度和剧情进度一起回退到发这条消息之前。"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.undoTo(undo.id)
+                    pendingUndo = null
+                }) { Text("撤回") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingUndo = null }) { Text("取消") }
+            },
+        )
     }
 }
 
@@ -113,7 +184,7 @@ private fun ChatHeader(vm: AppViewModel) {
             }
             AssistChip(
                 onClick = { },
-                label = { Text("好感度 " + vm.affinity) },
+                label = { Text("好感度 " + vm.affinity + " / " + AFFINITY_MAX) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Filled.Favorite,
@@ -167,8 +238,15 @@ private fun ChatHeader(vm: AppViewModel) {
 }
 
 @Composable
-private fun MessageItem(message: ChatMessage) {
-    when (message.role.toChatRole()) {
+private fun MessageItem(
+    message: ChatMessage,
+    personaName: String,
+    animate: Boolean,
+    onTypingDone: () -> Unit,
+    onUndo: () -> Unit,
+) {
+    val role = message.role.toChatRole()
+    when (role) {
         ChatRole.NARRATION -> Text(
             text = message.text,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -192,7 +270,29 @@ private fun MessageItem(message: ChatMessage) {
         }
 
         ChatRole.USER, ChatRole.YOCITU -> {
-            val isUser = message.role.toChatRole() == ChatRole.USER
+            val isUser = role == ChatRole.USER
+            var shown by remember(message.id) {
+                mutableIntStateOf(if (animate) 0 else message.text.length)
+            }
+
+            LaunchedEffect(message.id, animate) {
+                if (!animate) {
+                    shown = message.text.length
+                } else {
+                    while (shown < message.text.length) {
+                        delay(26)
+                        shown += 1
+                    }
+                    onTypingDone()
+                }
+            }
+
+            val visible = if (shown >= message.text.length) {
+                message.text
+            } else {
+                message.text.take(shown) + "▍"
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
@@ -200,7 +300,7 @@ private fun MessageItem(message: ChatMessage) {
                 Column(horizontalAlignment = if (isUser) Alignment.End else Alignment.Start) {
                     if (!isUser) {
                         Text(
-                            text = "Yocitu",
+                            text = personaName,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(start = 6.dp, bottom = 3.dp),
@@ -215,12 +315,22 @@ private fun MessageItem(message: ChatMessage) {
                             bottomStart = 16.dp,
                             bottomEnd = 16.dp,
                         ),
-                        modifier = Modifier.widthIn(max = 300.dp),
+                        modifier = Modifier
+                            .widthIn(max = 300.dp)
+                            .then(if (isUser) Modifier.clickable { onUndo() } else Modifier),
                     ) {
                         Text(
-                            text = message.text,
+                            text = visible,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                    if (isUser) {
+                        Text(
+                            text = "轻点可撤回",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.padding(end = 6.dp, top = 2.dp),
                         )
                     }
                 }
@@ -243,14 +353,14 @@ private fun EmptyChat(vm: AppViewModel) {
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = vm.settings.userName.ifBlank { "你" } + "，屏幕已经亮着了。\nYocitu 在等你开口。",
+            text = vm.settings.userName.ifBlank { "你" } + "，屏幕已经亮着了。\n" + vm.personaName + " 在等你开口。",
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            text = "点下面的「开始」进入剧情，或在设置的 AI 模式里自由聊天。",
+            text = "点下面的「继续」进入剧情，或在设置的 AI 模式里自由聊天。\n自己发出去的消息轻点一下就能撤回，进度和好感度会一起退回去。",
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.outline,
@@ -268,7 +378,7 @@ private fun ChatActionArea(vm: AppViewModel) {
             if (vm.aiBusy) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 Text(
-                    text = "Yocitu 正在想…",
+                    text = vm.personaName + " 正在想…",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -309,7 +419,7 @@ private fun AiInputRow(vm: AppViewModel) {
             value = text,
             onValueChange = { text = it },
             modifier = Modifier.weight(1f),
-            placeholder = { Text("和 Yocitu 说点什么…") },
+            placeholder = { Text("和 " + vm.personaName + " 说点什么…") },
             maxLines = 4,
             shape = RoundedCornerShape(16.dp),
         )
@@ -336,7 +446,7 @@ private fun StartBar(vm: AppViewModel) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(text = "还没有可用剧情", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    text = "去「设置 → 剧情同步」从 GitHub 拉一下剧情 JSON，或者在设置里打开 AI 模式直接聊。",
+                    text = "去「设置 → 剧情同步」拉一下剧情 JSON，或者在设置里打开 AI 模式直接聊。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
