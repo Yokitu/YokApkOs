@@ -2,7 +2,7 @@
 
 **Yokitu "APK OS" :)**
 
-> 一个 Android App（APK），名字叫“APK OS”，并不是真的操作系统镜像。
+> 一个 Android App（APK），名字叫“APK OS”，并不是真的 .iso 操作系统镜像。
 
 ## 📖 这是什么？
 
