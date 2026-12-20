@@ -73,10 +73,11 @@ class StorySyncer {
         } else {
             "https://api.github.com/repos/$o/$r/contents/$dirPath?ref=$branch"
         }
-        tryGet(apiUrl)?.let { body ->
+        val apiBody = tryGet(apiUrl)
+        if (apiBody != null) {
             var added = false
-            runCatching {
-                val items = when (val el = json.parseToJsonElement(body)) {
+            try {
+                val items = when (val el = json.parseToJsonElement(apiBody)) {
                     is JsonArray -> el
                     is JsonObject -> JsonArray(listOf(el))
                     else -> JsonArray(emptyList())
@@ -85,33 +86,41 @@ class StorySyncer {
                     val obj = item.jsonObject
                     val name = obj["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
                     val type = obj["type"]?.jsonPrimitive?.contentOrNull
-                    if (type != "file" || !isStoryName(name)) continue
-                    names.add(name)
-                    obj["download_url"]?.jsonPrimitive?.contentOrNull
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { downloads[name] = it }
-                    added = true
+                    if (type == "file" && isStoryName(name)) {
+                        names.add(name)
+                        obj["download_url"]?.jsonPrimitive?.contentOrNull
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { downloads[name] = it }
+                        added = true
+                    }
                 }
+            } catch (e: Exception) {
+                // 解析失败就当这条线拿不到，继续走下一个
             }
             if (added) sources.add("GitHub API")
         }
 
         // 线路 C：jsDelivr 的仓库文件清单
         val flatUrl = "https://data.jsdelivr.com/v1/packages/gh/$o/$r@$branch?structure=flat"
-        tryGet(flatUrl)?.let { body ->
+        val flatBody = tryGet(flatUrl)
+        if (flatBody != null) {
             var added = false
-            runCatching {
-                val array = json.parseToJsonElement(body).jsonObject["files"] as? JsonArray
+            try {
+                val array = json.parseToJsonElement(flatBody).jsonObject["files"] as? JsonArray
                     ?: JsonArray(emptyList())
                 val prefix = if (dirPath.isEmpty()) "" else "$dirPath/"
                 for (item in array) {
                     val full = item.jsonObject["name"]?.jsonPrimitive?.contentOrNull.orEmpty().trimStart('/')
-                    if (!full.startsWith(prefix)) continue
-                    val name = full.removePrefix(prefix)
-                    if (name.contains('/') || !isStoryName(name)) continue
-                    names.add(name)
-                    added = true
+                    if (full.startsWith(prefix)) {
+                        val name = full.removePrefix(prefix)
+                        if (!name.contains('/') && isStoryName(name)) {
+                            names.add(name)
+                            added = true
+                        }
+                    }
                 }
+            } catch (e: Exception) {
+                // 同上，拿不到就算了
             }
             if (added) sources.add("jsDelivr")
         }
@@ -119,7 +128,7 @@ class StorySyncer {
         if (names.isEmpty()) {
             val fallback = siteBase ?: "https://$o.github.io/$r"
             val where = if (dirPath.isEmpty()) fallback else "$fallback/$dirPath"
-            error("拉不到剧情清单：网站直链、GitHub API、jsDelivr 都没成功。手机浏览器打开 $where 看看能不能访问")
+            error("拉不到剧情清单：网站直链、GitHub API、jsDelivr 都没成功。用手机浏览器打开 $where 看看能不能访问")
         }
 
         val files = mutableListOf<Pair<String, String>>()
@@ -165,8 +174,7 @@ class StorySyncer {
             .build()
         return try {
             client.newCall(request).execute().use { response ->
-                if (response.code !in 200..299) return@use null
-                response.body?.string()
+                if (response.code in 200..299) response.body?.string() else null
             }
         } catch (e: Exception) {
             null
