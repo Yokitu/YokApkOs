@@ -4,6 +4,8 @@
 
 > 一个 Android App（APK），名字叫“APK OS”，并不是真的 .iso 操作系统镜像。
 
+> 现在下载效果会不符合预期:)
+
 ## 📖 这是什么？
 
 **YokApkOs** 是一个面向 Android 的 App，里面住着 **Yocitu** —— Yokitu 的分身（男生）。
