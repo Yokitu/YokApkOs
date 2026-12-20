@@ -329,7 +329,17 @@ private fun MessageItem(
                         ),
                         modifier = Modifier
                             .widthIn(max = 300.dp)
-                            .then(if (isUser) Modifier.clickable { onUndo() } else Modifier),
+                            .then(
+                                when {
+                                    isUser -> Modifier.clickable { onUndo() }
+                                    // 逐字显示还没走完时，点一下立刻补全
+                                    shown < message.text.length -> Modifier.clickable {
+                                        shown = message.text.length
+                                    }
+
+                                    else -> Modifier
+                                }
+                            ),
                     ) {
                         Text(
                             text = visible,

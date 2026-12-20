@@ -17,7 +17,7 @@
 | 页面 | 内容 |
 | --- | --- |
 | **开始（初次引导）** | 欢迎页 → 新手教程（聊天 / 剧情 / AI / 好感度）→ 起用户名 |
-| **主页** | 聊天窗口：旁白、台词（逐字弹出）、选项、继续按钮；顶栏显示章节与好感度；可在「剧情 / AI」间切换 |
+| **主页** | 聊天窗口：旁白、台词（逐字弹出，点一下补全）、选项、继续按钮；顶栏显示章节与好感度；可在「剧情 / AI」间切换 |
 | **角色** | 当前人设是谁、怎么相处、好感度进度（官方 / 自定义分别介绍） |
 | **设置** | 用户名、角色人设（官方只读 / 自定义可改）、AI 接口（Base URL / Key / 模型）、剧情同步、主题（浅色 / 深色 / 主题色 / 壁纸取色）、清空数据 |
 | **关于** | 版本与构建号、项目介绍、相关链接、技术栈、团队、协议 |
@@ -32,7 +32,10 @@
 
 ## 📦 下载 APK
 
-每次 push 到 `main` 都会自动构建并发布到 [Releases](https://github.com/Yokitu/YokApkOs/releases/tag/nightly)（tag：`nightly`）。
+每次 push 到 `main` 都会自动构建，并发布到两个地方：
+
+- **最新构建（稳定入口）**：[Releases · nightly](https://github.com/Yokitu/YokApkOs/releases/tag/nightly)（tag 固定是 `nightly`，文件每次覆盖）
+- **本次构建的独立 Release**：tag 就是构建号，例如 [`b28-d66fcd8`](https://github.com/Yokitu/YokApkOs/releases/tag/b28-d66fcd8) —— 「发行版」列表里每多一条新记录，就是一个新版本
 
 两种文件都是同一个包：
 
@@ -104,7 +107,7 @@ app/src/main/assets/stories/   # 内置示例剧情
 
 ## 🔨 构建
 
-仓库自带 GitHub Actions（`.github/workflows/android.yml`）：每次 push 到 `main` 会自动构建 debug 与 release（debug 签名）APK，并发布到 nightly Release。
+仓库自带 GitHub Actions（`.github/workflows/android.yml`）：每次 push 到 `main` 会自动构建 debug 与 release（debug 签名）APK，同时发布到 `nightly`（稳定链接）和一个以构建号命名的 Release（发行版列表里能看到每一次构建）。
 
 本地构建需要 JDK 17 + Android SDK 35：
 
