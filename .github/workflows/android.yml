@@ -43,10 +43,13 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+        run: |
+          TAG="b${{ github.run_number }}-$(git rev-parse --short HEAD)"
+          echo "BUILD_TAG=$TAG" >> "$GITHUB_ENV"
+          gradle :app:assembleDebug -PbuildTag="$TAG" --no-daemon --stacktrace
 
       - name: Build release APK (debug-signed)
-        run: gradle :app:assembleRelease --no-daemon --stacktrace
+        run: gradle :app:assembleRelease -PbuildTag="${BUILD_TAG:-local}" --no-daemon --stacktrace
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -62,6 +65,14 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
+      # 除了稳定的 app-debug.apk，再放一份带版本号的文件名，手机上能直接看出是不是新版
+      - name: Prepare versioned APK
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          VERSION=$(grep -o 'versionName = "[^"]*"' app/build.gradle.kts | head -n 1 | sed 's/.*"\(.*\)"/\1/')
+          cp app/build/outputs/apk/debug/app-debug.apk "APKOS-${VERSION}-${BUILD_TAG}.apk"
+          ls -l *.apk
+
       # 让没装 GitHub 账号的手机也能直接下载 APK
       - name: Publish APK to "nightly" release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -72,7 +83,11 @@ jobs:
           body: |
             由 GitHub Actions 自动构建，debug 签名，可直接安装。
 
+            - 版本：0.2.0 · 构建 ${{ env.BUILD_TAG }}
             - 提交：${{ github.sha }}
-            - 下载：app-debug.apk
-          files: app/build/outputs/apk/debug/app-debug.apk
+            - `APKOS-0.2.0-${{ env.BUILD_TAG }}.apk` 是本次构建；`app-debug.apk` 是稳定链接，内容同步更新
+            - 装好后去「关于」页看「构建」后面的字，对得上就是新版
+          files: |
+            app/build/outputs/apk/debug/app-debug.apk
+            APKOS-*.apk
           prerelease: true
