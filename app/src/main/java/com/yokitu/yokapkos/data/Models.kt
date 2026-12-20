@@ -17,6 +17,8 @@ data class AppSettings(
     val storyOwner: String = "Yokitu",
     val storyRepo: String = "TiryWebsite",
     val storyPath: String = "Tirvod/YokituAPK_OS",
+    /** 剧情同步的加速域名（Pages 自定义域名），留空则只走 GitHub 官方线路 */
+    val storySite: String = "tiry.itlaozai.top",
     val lastSyncAt: Long = 0L,
 )
 
