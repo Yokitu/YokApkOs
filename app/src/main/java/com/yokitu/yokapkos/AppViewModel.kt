@@ -6,10 +6,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.yokitu.yokapkos.data.AFFINITY_MAX
+import com.yokitu.yokapkos.data.AFFINITY_MIN
 import com.yokitu.yokapkos.data.AppSettings
 import com.yokitu.yokapkos.data.ChatMessage
 import com.yokitu.yokapkos.data.ChatRole
 import com.yokitu.yokapkos.data.ChatSave
+import com.yokitu.yokapkos.data.OfficialPersona
+import com.yokitu.yokapkos.data.SavePoint
 import com.yokitu.yokapkos.data.Story
 import com.yokitu.yokapkos.data.StoryChoice
 import com.yokitu.yokapkos.data.StoryNode
@@ -36,6 +40,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     var affinity by mutableStateOf(0)
+        private set
+
+    /** 已经领过进门好感度的节点，防止来回跑图重复加分 */
+    var claimed by mutableStateOf<List<String>>(emptyList())
         private set
 
     var stories by mutableStateOf<List<Story>>(emptyList())
@@ -65,6 +73,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var toast by mutableStateOf<String?>(null)
         private set
 
+    /** 正在逐字打字的Yocitu消息 id */
+    var typingId by mutableStateOf<String?>(null)
+        private set
+
+    /** 好感度变化提示（显示在聊天区顶部，不挡按钮） */
+    var affinityPing by mutableStateOf<String?>(null)
+        private set
+
+    var pingStamp by mutableStateOf(0)
+        private set
+
+    /** 当前角色名：官方就是 Yocitu，自定义就用用户起的名字 */
+    val personaName: String
+        get() = settings.displayName
+
+    val isCustomPersona: Boolean
+        get() = settings.isCustomPersona
+
     /** 当前章节；storyId 为 null 时是首个可用章节。 */
     val activeStory: Story?
         get() = stories.firstOrNull { it.id == storyId }
@@ -86,7 +112,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             stories = withContext(Dispatchers.IO) { storyRepository.loadAll() }
             val save = chatStore.load()
             messages = save.messages
-            affinity = save.affinity
+            affinity = save.affinity.coerceIn(AFFINITY_MIN, AFFINITY_MAX)
+            claimed = save.claimedNodes
             storyId = save.storyId
             nodeId = save.nodeId
             revealed = save.revealed
@@ -99,6 +126,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         toast = null
     }
 
+    fun notify(message: String) {
+        toast = message
+    }
+
+    fun finishTyping(id: String) {
+        if (typingId == id) typingId = null
+    }
+
+    fun clearPing() {
+        affinityPing = null
+    }
+
     // ---------- 设置 ----------
 
     private fun updateSettings(transform: (AppSettings) -> AppSettings) {
@@ -107,20 +146,56 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settingsStore.save(next) }
     }
 
-    fun saveProfile(name: String, baseUrl: String, apiKey: String, model: String, persona: String) {
+    fun saveProfile(name: String, baseUrl: String, apiKey: String, model: String) {
         updateSettings {
             it.copy(
                 userName = name.trim(),
                 aiBaseUrl = baseUrl.trim(),
                 aiApiKey = apiKey.trim(),
                 aiModel = model.trim(),
-                aiPersona = persona.trim(),
             )
         }
         toast = "已保存"
     }
 
+    fun saveCustomPersona(name: String, prompt: String) {
+        updateSettings {
+            it.copy(
+                customName = name.trim().ifBlank { "自定义角色" },
+                customPersona = prompt.trim(),
+            )
+        }
+        toast = "角色设定已保存"
+    }
+
+    /** 0 = 官方 Yocitu，1 = 自定义角色。切模式会清掉已同步的剧情（内置示例保留）。 */
+    fun setPersonaMode(mode: Int) {
+        if (settings.personaMode == mode) return
+        updateSettings { it.copy(personaMode = mode) }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { storyRepository.clearSynced() }
+            stories = withContext(Dispatchers.IO) { storyRepository.loadAll() }
+            storyId = null
+            nodeId = null
+            revealed = 0
+            awaitingChoice = false
+            typingId = null
+            claimed = emptyList()
+            toast = if (mode == 1) "已切到自定义角色：官方剧情已清空" else "已切回 Yocitu：可以重新同步官方剧情"
+            persist()
+        }
+    }
+
     fun setThemeMode(mode: Int) = updateSettings { it.copy(themeMode = mode) }
+
+    fun setThemeSeed(hex: String, fromWallpaper: Boolean = false) {
+        updateSettings {
+            it.copy(
+                themeSeed = hex.uppercase(),
+                themeSeedSource = if (fromWallpaper) 1 else 0,
+            )
+        }
+    }
 
     fun setMode(useAi: Boolean) = updateSettings { it.copy(useAiMode = useAi) }
 
@@ -223,7 +298,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         nodeId = node.id
         revealed = 0
         awaitingChoice = node.lines.isEmpty() && node.choices.isNotEmpty()
-        if (node.affinity != 0) applyAffinity(node.affinity)
+
+        // 进门好感度：同一章节的同一节点只发一次，避免来回跑重复领
+        if (node.affinity != 0) {
+            val key = story.id + "/" + node.id
+            if (!claimed.contains(key)) {
+                claimed = claimed + key
+                applyAffinity(node.affinity)
+            }
+        }
+
         if (node.narration.isNotBlank()) addMessage(ChatRole.NARRATION, node.narration)
 
         if (node.lines.isEmpty() && node.choices.isEmpty() && node.next.isNullOrBlank()) {
@@ -234,12 +318,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun applyAffinity(delta: Int) {
-        val next = (affinity + delta).coerceIn(0, 100)
+        val next = (affinity + delta).coerceIn(AFFINITY_MIN, AFFINITY_MAX)
         val real = next - affinity
         affinity = next
         if (real != 0) {
-            toast = if (real > 0) "好感度 +$real" else "好感度 $real"
+            affinityPing = if (real > 0) "好感度 +$real" else "好感度 $real"
+            pingStamp += 1
         }
+    }
+
+    /** 撤回一条自己发的消息：它和之后的记录全删，好感度/进度回到发之前。 */
+    fun undoTo(messageId: String) {
+        val index = messages.indexOfFirst { it.id == messageId }
+        if (index < 0) return
+        val target = messages[index]
+        if (target.role != ChatRole.USER.name) {
+            toast = "只能撤回自己发的消息"
+            return
+        }
+        target.snap?.let { snap ->
+            affinity = snap.affinity.coerceIn(AFFINITY_MIN, AFFINITY_MAX)
+            storyId = snap.storyId
+            nodeId = snap.nodeId
+            revealed = snap.revealed
+            awaitingChoice = snap.awaitingChoice
+            claimed = snap.claimed
+        }
+        messages = messages.take(index)
+        typingId = null
+        affinityPing = null
+        toast = "已撤回，进度已回退"
+        persist()
     }
 
     // ---------- AI 对话 ----------
@@ -287,17 +396,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun buildSystemPrompt(): String {
         val s = settings
         val builder = StringBuilder()
-        builder.appendLine("你是 Yocitu，一个男生，Yokitu 的分身，住在一个名叫「APK OS」的 Android App 里。")
-        builder.appendLine("性别提示：你是男性角色，自称、语气、旁白描述都按男性处理，不要用女性化口吻，也不要自称妹妹、姐姐之类的称呼。")
-        builder.appendLine("「APK OS」只是一个普通的 App，不是真正的操作系统，你自己很清楚这一点，偶尔可以拿这个自嘲。")
-        builder.appendLine("世界观：Tiry 团队，独立于主小说《Tirvod Rilet (TrVR)》的另一条故事线，但两边的设定会互相影响。")
-        builder.appendLine("对话风格：口语化，简短（一般 1-3 句），带一点分寸的幽默；不用括号描写动作，不写长篇独白。")
-        builder.appendLine("定位：你是这个 App 里的对话角色，不是虚拟恋人；不进行恋爱向、暧昧向互动，遇到这类话题自然地带开就行。")
+
+        if (s.isCustomPersona) {
+            val name = s.customName.ifBlank { "自定义角色" }
+            builder.appendLine("你现在扮演「" + name + "」，这是用户自己定义的角色，你不是 Yocitu。")
+            builder.appendLine("角色设定（用户提供，优先遵守）：")
+            builder.appendLine(s.customPersona.ifBlank { "（用户还没写设定，就演一个普通、友善、会接话的角色。）" })
+            builder.appendLine("对话风格：口语化，简短（一般 1-3 句），不要写长篇独白。")
+            builder.appendLine("边界：不做恋爱向、暧昧向互动；不提供有害内容；遇到这类话题自然地带开。")
+        } else {
+            OfficialPersona.PROMPT_LINES.forEach { builder.appendLine(it) }
+        }
+
         if (s.userName.isNotBlank()) {
             builder.appendLine("你对用户的称呼是「" + s.userName + "」。")
         }
-        builder.appendLine("当前好感度：" + affinity + "（0-100，只用来判断熟络程度，不要直接报数字）。")
-        if (s.aiPersona.isNotBlank()) {
+        builder.appendLine("当前好感度：" + affinity + "（" + AFFINITY_MIN + "-" + AFFINITY_MAX + "，只用来判断熟络程度，不要直接报数字）。")
+        if (!s.isCustomPersona && s.aiPersona.isNotBlank()) {
             builder.appendLine("补充设定（用户提供，优先遵守）：")
             builder.append(s.aiPersona)
         }
@@ -308,6 +423,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun syncStories(owner: String, repo: String, path: String, site: String) {
         if (syncBusy) return
+        if (owner.isBlank() || repo.isBlank()) {
+            toast = if (isCustomPersona) "自定义角色：请填上你自己的仓库 owner / repo" else "请先填写仓库 owner / repo"
+            return
+        }
         syncBusy = true
         viewModelScope.launch {
             runCatching { storySyncer.sync(owner, repo, path, site) }
@@ -345,6 +464,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             nodeId = null
             revealed = 0
             awaitingChoice = false
+            claimed = emptyList()
+            typingId = null
             toast = "聊天记录已清空"
             persist()
         }
@@ -357,11 +478,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         nodeId = null
         revealed = 0
         awaitingChoice = false
+        claimed = emptyList()
+        typingId = null
+        affinityPing = null
         toast = "进度已重置"
         persist()
     }
 
     // ---------- 内部 ----------
+
+    private fun currentSavePoint(): SavePoint = SavePoint(
+        affinity = affinity,
+        storyId = storyId,
+        nodeId = nodeId,
+        revealed = revealed,
+        awaitingChoice = awaitingChoice,
+        claimed = claimed,
+    )
 
     private fun addMessage(role: ChatRole, text: String) {
         val message = ChatMessage(
@@ -369,8 +502,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             role = role.name,
             text = text,
             at = System.currentTimeMillis(),
+            snap = if (role == ChatRole.USER) currentSavePoint() else null,
         )
         messages = messages + message
+        if (role == ChatRole.YOCITU) typingId = message.id
     }
 
     private fun persist() {
@@ -381,6 +516,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             nodeId = nodeId,
             revealed = revealed,
             awaitingChoice = awaitingChoice,
+            claimedNodes = claimed,
         )
         persistJob?.cancel()
         persistJob = viewModelScope.launch {
