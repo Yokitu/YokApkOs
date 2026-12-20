@@ -41,6 +41,7 @@ fun SettingsScreen(vm: AppViewModel) {
     var owner by remember(vm.settings.storyOwner) { mutableStateOf(vm.settings.storyOwner) }
     var repo by remember(vm.settings.storyRepo) { mutableStateOf(vm.settings.storyRepo) }
     var path by remember(vm.settings.storyPath) { mutableStateOf(vm.settings.storyPath) }
+    var site by remember(vm.settings.storySite) { mutableStateOf(vm.settings.storySite) }
 
     Column(
         modifier = Modifier
@@ -112,7 +113,7 @@ fun SettingsScreen(vm: AppViewModel) {
             )
         }
 
-        SectionCard(title = "剧情同步", subtitle = "从 GitHub 目录拉取全部剧情 JSON，手动更新") {
+        SectionCard(title = "剧情同步", subtitle = "先走网站直链，不通再换 GitHub / CDN 线路") {
             SettingField(label = "Owner", value = owner, onValueChange = { owner = it })
             SettingField(label = "Repo", value = repo, onValueChange = { repo = it })
             SettingField(
@@ -121,8 +122,14 @@ fun SettingsScreen(vm: AppViewModel) {
                 onValueChange = { path = it },
                 placeholder = "Tirvod/YokituAPK_OS",
             )
+            SettingField(
+                label = "加速域名",
+                value = site,
+                onValueChange = { site = it },
+                placeholder = "tiry.itlaozai.top",
+            )
             Button(
-                onClick = { vm.syncStories(owner, repo, path) },
+                onClick = { vm.syncStories(owner, repo, path, site) },
                 enabled = !vm.syncBusy,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -130,6 +137,11 @@ fun SettingsScreen(vm: AppViewModel) {
             }
             Text(
                 text = "当前可用章节：" + vm.stories.size + " · 上次同步：" + formatTime(vm.settings.lastSyncAt),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "加速域名填自己网站的域名（如 tiry.itlaozai.top），会优先用它直链下载，不限流；留空则只走 GitHub 官方线路。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
