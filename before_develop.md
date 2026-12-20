@@ -1,0 +1,1 @@
+Yokitu/TiryWebsite 的 Tirvod/ 里有Yokitu的设定， Tirvod/Yokitu_APKOS/ 是放此app有关剧情的，在app手动同步即可读取全部有效剧情（json），到时告诉我 旁白，Yocitu的话与选项，奖励（好感度） 怎么写 并发示例就行，尽量简单点，没立绘，也不用加。我们不是搞虚拟伴侣的，不要往那个方向写，做个apk，用.github/workflow编译
