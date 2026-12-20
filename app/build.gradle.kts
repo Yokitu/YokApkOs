@@ -13,8 +13,11 @@ android {
         applicationId = "com.yokitu.yokapkos"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+        // CI 会传 -PbuildTag=b<run>-<sha>，装到手机上能在「关于」里看到，方便确认是不是新版
+        val buildTag = (project.findProperty("buildTag") as String?) ?: "local"
+        buildConfigField("String", "BUILD_TAG", "\"$buildTag\"")
         vectorDrawables { useSupportLibrary = true }
     }
 
