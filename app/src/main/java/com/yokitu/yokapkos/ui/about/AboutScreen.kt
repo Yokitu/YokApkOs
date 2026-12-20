@@ -38,9 +38,14 @@ fun AboutScreen() {
             style = MaterialTheme.typography.titleMedium,
         )
         Text(
-            text = "版本 " + BuildConfig.VERSION_NAME + "（" + BuildConfig.VERSION_CODE + "）",
+            text = "版本 " + BuildConfig.VERSION_NAME + "（" + BuildConfig.VERSION_CODE + "）· 构建 " + BuildConfig.BUILD_TAG,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = "「构建」后面那串是每次 CI 的编号，装完可以看这里确认是不是最新版。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.outline,
         )
 
         SectionCard(title = "这是什么") {
@@ -52,6 +57,13 @@ fun AboutScreen() {
                 text = "它与主小说《Tirvod Rilet (TrVR)》是不同故事线，但会相关（例如 Yk 与 Jd 的相遇，Yc 是知道的）。",
                 style = MaterialTheme.typography.bodyMedium,
             )
+        }
+
+        SectionCard(title = "0.2.0 新增") {
+            Text("· 人设分官方的 Yocitu 和自定义两种，官方只读预览，自定义可改 AI 人设", style = MaterialTheme.typography.bodyMedium)
+            Text("· 对话逐字弹出；点自己发的消息可以撤回，好感度一起回退", style = MaterialTheme.typography.bodyMedium)
+            Text("· 主题色可以自选或从壁纸取色，不再只有绿色", style = MaterialTheme.typography.bodyMedium)
+            Text("· 好感度上限改为 1000，同一节点不重复加分；提示上移到聊天区顶部", style = MaterialTheme.typography.bodyMedium)
         }
 
         SectionCard(title = "相关链接") {

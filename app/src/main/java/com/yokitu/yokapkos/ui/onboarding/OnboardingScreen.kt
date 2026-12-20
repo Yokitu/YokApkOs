@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.yokitu.yokapkos.AppViewModel
+import com.yokitu.yokapkos.data.AFFINITY_MAX
 import com.yokitu.yokapkos.ui.components.SectionCard
 
 @Composable
@@ -141,7 +142,7 @@ private fun IntroStep() {
             Bullet("主页是一个聊天窗口，所有对话都在里面")
             Bullet("剧情模式：点「继续」推进，遇到选项就选一个")
             Bullet("AI 模式：填上自己的 API，就能自由聊天")
-            Bullet("Yocitu 页：他的介绍和一点设定")
+            Bullet("角色页：里面的人是谁、你现在用什么人设")
         }
         Text(
             text = "下一步讲怎么开始。",
@@ -165,8 +166,13 @@ private fun TutorialStep() {
         )
         SectionCard(title = "1 · 聊天窗口怎么用") {
             Text(
-                text = "主页顶栏是章节名和好感度，中间是对话，下面是按钮。剧情模式里没有输入框，点「继续」让 Yocitu 一句一句把话说完。",
+                text = "主页顶栏是章节名和好感度，中间是对话，下面是按钮。剧情模式里没有输入框，点「继续」让 Yocitu 一句一句把话说完（逐字显示，点一下可以立即看完）。",
                 style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = "自己发出去的消息轻点一下就能撤回，会先问一句确认；确认后这条之后的记录和好感度一起回退。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         SectionCard(title = "2 · 剧情从哪里来") {
@@ -186,10 +192,15 @@ private fun TutorialStep() {
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
-        SectionCard(title = "4 · 好感度") {
+        SectionCard(title = "4 · 好感度与角色") {
             Text(
-                text = "不同选项加的好感度不同（0–100）。它只是关系熟络程度的记分牌，随时可以在设置里清空重来。",
+                text = "不同选项加的好感度不同，范围 0–" + AFFINITY_MAX + "；同一个节点只发一次，来回跑不会刷分。它只是关系熟络程度的记分牌，随时可以在设置里清空重来。",
                 style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = "想换个说话的人，就去设置 → 角色：官方 Yocitu 的人设锁定不可改，自定义角色可以自己写人设、读自己的剧情。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
