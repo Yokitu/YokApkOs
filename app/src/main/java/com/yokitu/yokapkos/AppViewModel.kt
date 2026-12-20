@@ -306,15 +306,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- 同步 ----------
 
-    fun syncStories(owner: String, repo: String, path: String) {
+    fun syncStories(owner: String, repo: String, path: String, site: String) {
         if (syncBusy) return
         syncBusy = true
         viewModelScope.launch {
-            runCatching { storySyncer.sync(owner, repo, path) }
-                .onSuccess { files ->
+            runCatching { storySyncer.sync(owner, repo, path, site) }
+                .onSuccess { result ->
                     val saved = withContext(Dispatchers.IO) {
                         storyRepository.clearSynced()
-                        files.count { (name, content) -> storyRepository.saveSynced(name, content) }
+                        result.files.count { (name, content) -> storyRepository.saveSynced(name, content) }
                     }
                     stories = withContext(Dispatchers.IO) { storyRepository.loadAll() }
                     updateSettings {
@@ -322,10 +322,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             storyOwner = owner.trim(),
                             storyRepo = repo.trim(),
                             storyPath = path.trim(),
+                            storySite = site.trim(),
                             lastSyncAt = System.currentTimeMillis(),
                         )
                     }
-                    toast = if (saved > 0) "同步完成：$saved 个剧情文件" else "文件都不符合剧情格式"
+                    toast = if (saved > 0) {
+                        "同步完成：$saved 个剧情文件（" + result.source + "）"
+                    } else {
+                        "文件都不符合剧情格式"
+                    }
                 }
                 .onFailure { e -> toast = "同步失败：" + (e.message ?: "未知错误") }
             syncBusy = false
