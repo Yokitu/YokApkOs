@@ -20,11 +20,9 @@ import java.time.MonthDay
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
-/** 好感度允许负数（可以欠好感），上下限对称。 */
 const val AFFINITY_MIN = -1000
 const val AFFINITY_MAX = 1000
 
-/** 心情范围，单次变化不超过 ±15。 */
 const val MOOD_MIN = -100
 const val MOOD_MAX = 100
 const val MOOD_STEP = 15
@@ -32,7 +30,6 @@ const val MOOD_STEP = 15
 const val OFFICIAL_MANIFEST = "https://tiry.itlaozai.top/Tirvod/YokituAPK_OS/manifest.json"
 const val OFFICIAL_CHARACTER_ID = "yocitu"
 
-/** 题目用的角色：名字 + 亮/暗两种主题色 + 人设 + 吃糖/还糖时弹的短语。 */
 @Serializable
 data class CharacterDef(
     val id: String = "",
@@ -69,7 +66,6 @@ fun defaultCharacters(): List<CharacterDef> = listOf(
     ),
 )
 
-/** 全部本地设置，整体以一个 JSON 存在 DataStore 里。 */
 @Serializable
 data class AppSettings(
     val userName: String = "",
@@ -90,12 +86,9 @@ data class AppSettings(
     val storyPath: String = "Tirvod/YokituAPK_OS",
     val storySite: String = "tiry.itlaozai.top",
     val lastSyncAt: Long = 0L,
-    /** 剧情同步只收 manifest 地址 */
     val manifestUrl: String = OFFICIAL_MANIFEST,
-    /** 多角色：不限于两个 */
     val characters: List<CharacterDef> = defaultCharacters(),
     val activeCharacterId: String = OFFICIAL_CHARACTER_ID,
-    /** 有意晃手机时弹当前页面说明 */
     val shakeHelp: Boolean = true,
 ) {
     val isCustomPersona: Boolean get() = personaMode == 1
@@ -123,9 +116,10 @@ data class SavePoint(
     val awaitingChoice: Boolean = false,
     val claimed: List<String> = emptyList(),
     val allDone: Boolean = false,
+    /** 已读完的章节，读过的不能再玩 */
+    val finished: List<String> = emptyList(),
 )
 
-/** speaker 不为空就是别的角色在说话；ghost 表示不是对用户说的，半透明展示 */
 @Serializable
 data class ChatMessage(
     val id: String,
@@ -156,18 +150,19 @@ data class ChatSave(
     val awaitingChoice: Boolean = false,
     val claimedNodes: List<String> = emptyList(),
     val allDone: Boolean = false,
+    /** 已读完的章节 id，读过的章节不再开放 */
+    val finished: List<String> = emptyList(),
 )
 
 @Serializable
 data class BackupFile(
     val app: String = "YokituOS",
-    val version: Int = 2,
+    val version: Int = 3,
     val exportedAt: Long = 0L,
     val settings: AppSettings = AppSettings(),
     val chat: ChatSave = ChatSave(),
 )
 
-/** 一句台词：可以带说话人和其他角色的配色（数组写法 [名字,亮色,暗色,文本]） */
 @Serializable(with = StoryLineSerializer::class)
 data class StoryLine(
     val text: String = "",
@@ -217,7 +212,6 @@ object StoryLineSerializer : KSerializer<StoryLine> {
     }
 }
 
-/** 条件剧本的门槛：好感 / 心情 任一项满足即算命中 */
 @Serializable
 data class StoryRequirement(
     val affinityMin: Int? = null,
@@ -239,15 +233,11 @@ data class Story(
     val start: String = "",
     val nodes: List<StoryNode> = emptyList(),
     val chars: List<CharacterDef> = emptyList(),
-    /** 时令剧本："MM-DD"，前后 seasonWindow 天内能玩 */
     val season: String? = null,
     val seasonWindow: Int = 14,
-    /** 条件剧本：条件成立时替换原本的下一章 */
     val requires: StoryRequirement? = null,
-    /** 链接剧本：上一章在 afterNodeId 结束时接过来 */
     val afterStoryId: String? = null,
     val afterNodeId: String? = null,
-    /** 从哪个节点开始（默认 start） */
     val startAt: String? = null,
     val priority: Int = 0,
 ) {
@@ -320,6 +310,5 @@ fun StoryNode.choicesFor(affinity: Int, mood: Int): List<StoryChoice> =
 
 fun StoryNode.rewardKey(): String = listOf(id, affinity, candy, flower, mood).joinToString("|")
 
-/** 把台词里的 {user_name} 换成用户自己起的名字 */
 fun String.fillUserName(userName: String): String =
     if (contains("{user_name}")) replace("{user_name}", userName.ifBlank { "你" }) else this
