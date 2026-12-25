@@ -6,31 +6,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.yokitu.yokapkos.data.AFFINITY_MAX
-import com.yokitu.yokapkos.data.AFFINITY_MIN
-import com.yokitu.yokapkos.data.AppSettings
-import com.yokitu.yokapkos.data.BackupFile
-import com.yokitu.yokapkos.data.ChatMessage
-import com.yokitu.yokapkos.data.ChatRole
-import com.yokitu.yokapkos.data.ChatSave
-import com.yokitu.yokapkos.data.OFFICIAL_STORY_OWNER
-import com.yokitu.yokapkos.data.OFFICIAL_STORY_PATH
-import com.yokitu.yokapkos.data.OFFICIAL_STORY_REPO
-import com.yokitu.yokapkos.data.OFFICIAL_STORY_SITE
-import com.yokitu.yokapkos.data.OfficialPersona
-import com.yokitu.yokapkos.data.SavePoint
-import com.yokitu.yokapkos.data.Story
-import com.yokitu.yokapkos.data.StoryChoice
-import com.yokitu.yokapkos.data.StoryNode
-import com.yokitu.yokapkos.data.choicesFor
-import com.yokitu.yokapkos.data.fillUserName
-import com.yokitu.yokapkos.data.linesFor
+import com.yokitu.yokapkos.data.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import java.time.LocalDate
 import java.util.UUID
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -51,7 +34,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var affinity by mutableStateOf(0)
         private set
 
-    /** 已经领过进门好感度的节点，防止来回跑图重复加分 */
+    var mood by mutableStateOf(0)
+        private set
+
+    var candy by mutableStateOf(0)
+        private set
+
+    var flower by mutableStateOf(0)
+        private set
+
     var claimed by mutableStateOf<List<String>>(emptyList())
         private set
 
@@ -70,7 +61,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var awaitingChoice by mutableStateOf(false)
         private set
 
-    /** 全部章节都读完了：首页只留「敬请期待」，不会又从第一章重来 */
     var allDone by mutableStateOf(false)
         private set
 
@@ -86,59 +76,81 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var toast by mutableStateOf<String?>(null)
         private set
 
-    /** 正在逐字打字的角色消息 id */
     var typingId by mutableStateOf<String?>(null)
         private set
 
-    /** 好感度变化提示（显示在聊天区顶部，不挡按钮） */
     var affinityPing by mutableStateOf<String?>(null)
         private set
 
     var pingStamp by mutableStateOf(0)
         private set
 
-    /** 当前角色名：官方就是 Yocitu，自定义就用用户起的名字 */
+    /** 吃糖 / 还糖时弹出的短语气泡 */
+    var phrasePing by mutableStateOf<String?>(null)
+        private set
+
+    var phraseStamp by mutableStateOf(0)
+        private set
+
+    /** 十章读完后的象征性重启，由界面播关机/开机动画 */
+    var reboot by mutableStateOf(false)
+        private set
+
     val personaName: String
         get() = settings.displayName
 
     val isCustomPersona: Boolean
         get() = settings.isCustomPersona
 
-    /** 当前章节；storyId 为 null 时是首个可用章节。 */
+    val activeCharacter: CharacterDef
+        get() = settings.activeCharacter
+
+    val characters: List<CharacterDef>
+        get() = settings.characters
+
+    /** 时令剧本只在日期窗口内出现在列表里 */
+    val playableStories: List<Story>
+        get() {
+            val today = LocalDate.now()
+            return stories.filter { it.inSeason(today) }
+        }
+
     val activeStory: Story?
         get() = stories.firstOrNull { it.id == storyId }
 
-    /** 接下来该读的章节：没开始过是第一章，全部读完是 null。 */
     val nextStory: Story?
         get() {
             if (allDone) return null
-            val current = storyId ?: return stories.firstOrNull()
-            val index = stories.indexOfFirst { it.id == current }
-            return if (index >= 0 && index + 1 < stories.size) stories[index + 1] else null
+            val list = playableStories
+            val current = storyId ?: return list.firstOrNull()
+            val index = list.indexOfFirst { it.id == current }
+            return if (index >= 0 && index + 1 < list.size) list[index + 1] else null
         }
 
     val activeNode: StoryNode?
         get() = activeStory?.node(nodeId)
 
-    /** 当前节点在当前好感度下该说的台词（旧剧情没写 variants 时就是 lines） */
-    val currentLines: List<String>
-        get() = activeNode?.linesFor(affinity).orEmpty()
+    val currentLines: List<StoryLine>
+        get() = activeNode?.linesFor(affinity, mood).orEmpty()
 
     val visibleChoices: List<StoryChoice>
-        get() = if (awaitingChoice) activeNode?.choicesFor(affinity).orEmpty() else emptyList()
+        get() = if (awaitingChoice) activeNode?.choicesFor(affinity, mood).orEmpty() else emptyList()
 
     private var persistJob: Job? = null
 
     init {
         viewModelScope.launch {
             settings = settingsStore.load()
-            if (settings.aiBaseUrl.isBlank()) {
-                settings = settings.copy(aiBaseUrl = AppSettings().aiBaseUrl)
-            }
+            if (settings.aiBaseUrl.isBlank()) settings = settings.copy(aiBaseUrl = AppSettings().aiBaseUrl)
+            if (settings.characters.isEmpty()) settings = settings.copy(characters = defaultCharacters())
+            if (settings.manifestUrl.isBlank()) settings = settings.copy(manifestUrl = OFFICIAL_MANIFEST)
             stories = withContext(Dispatchers.IO) { storyRepository.loadAll() }
             val save = chatStore.load()
             messages = save.messages
             affinity = save.affinity.coerceIn(AFFINITY_MIN, AFFINITY_MAX)
+            mood = save.mood.coerceIn(MOOD_MIN, MOOD_MAX)
+            candy = save.candy.coerceAtLeast(0)
+            flower = save.flower.coerceAtLeast(0)
             claimed = save.claimedNodes
             storyId = save.storyId
             nodeId = save.nodeId
@@ -149,21 +161,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun consumeToast() {
-        toast = null
-    }
+    fun consumeToast() { toast = null }
 
-    fun notify(message: String) {
-        toast = message
-    }
+    fun notify(message: String) { toast = message }
 
-    fun finishTyping(id: String) {
-        if (typingId == id) typingId = null
-    }
+    fun finishTyping(id: String) { if (typingId == id) typingId = null }
 
-    fun clearPing() {
-        affinityPing = null
-    }
+    fun clearPing() { affinityPing = null }
+
+    fun clearPhrase() { phrasePing = null }
 
     // ---------- 设置 ----------
 
@@ -186,16 +192,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun saveCustomPersona(name: String, prompt: String) {
-        updateSettings {
-            it.copy(
-                customName = name.trim().ifBlank { "自定义角色" },
-                customPersona = prompt.trim(),
-            )
-        }
+        updateSettings { it.copy(customName = name.trim().ifBlank { "自定义角色" }, customPersona = prompt.trim()) }
         toast = "角色设定已保存"
     }
 
-    /** 0 = 官方 Yocitu，1 = 自定义角色。切模式会清掉已同步的剧情。 */
     fun setPersonaMode(mode: Int) {
         if (settings.personaMode == mode) return
         updateSettings { it.copy(personaMode = mode) }
@@ -214,14 +214,64 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun setActiveCharacter(id: String) = updateSettings { it.copy(activeCharacterId = id) }
+
+    fun saveCharacter(def: CharacterDef) {
+        updateSettings { s ->
+            val list = s.characters.toMutableList()
+            val idx = list.indexOfFirst { it.key == def.key }
+            if (idx >= 0) list[idx] = def else list.add(def)
+            s.copy(characters = list)
+        }
+        toast = "角色已保存"
+    }
+
+    fun addCharacter(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) {
+            toast = "先给角色起个名字"
+            return
+        }
+        val def = CharacterDef(
+            id = "c" + System.currentTimeMillis().toString(36),
+            name = clean,
+            light = "#4DD0B1",
+            dark = "#123A33",
+            persona = "",
+        )
+        updateSettings { s -> s.copy(characters = s.characters + def) }
+        toast = "已添加角色：$clean"
+    }
+
+    fun removeCharacter(id: String) {
+        val target = settings.characters.firstOrNull { it.key == id } ?: return
+        if (target.official) {
+            toast = "官方角色不能删"
+            return
+        }
+        if (settings.characters.size <= 1) {
+            toast = "至少留一个角色"
+            return
+        }
+        updateSettings { s ->
+            val left = s.characters.filterNot { it.key == id }
+            s.copy(
+                characters = left,
+                activeCharacterId = if (s.activeCharacterId == id) left.first().key else s.activeCharacterId,
+            )
+        }
+        toast = "已删除角色：" + target.name
+    }
+
+    fun setManifestUrl(url: String) = updateSettings { it.copy(manifestUrl = url.trim()) }
+
+    fun setShakeHelp(on: Boolean) = updateSettings { it.copy(shakeHelp = on) }
+
     fun setThemeMode(mode: Int) = updateSettings { it.copy(themeMode = mode) }
 
     fun setThemeSeed(hex: String, fromWallpaper: Boolean = false) {
         updateSettings {
-            it.copy(
-                themeSeed = hex.uppercase(),
-                themeSeedSource = if (fromWallpaper) 1 else 0,
-            )
+            it.copy(themeSeed = hex.uppercase(), themeSeedSource = if (fromWallpaper) 1 else 0)
         }
     }
 
@@ -239,14 +289,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         updateSettings { it.copy(userName = name, onboarded = true) }
         viewModelScope.launch {
-            if (stories.isEmpty()) {
-                stories = withContext(Dispatchers.IO) { storyRepository.loadAll() }
-            }
+            if (stories.isEmpty()) stories = withContext(Dispatchers.IO) { storyRepository.loadAll() }
             if (messages.isEmpty()) {
                 addMessage(ChatRole.SYSTEM, "YokituOS 启动完成")
-                val first = stories.firstOrNull()
+                val first = playableStories.firstOrNull()
                 if (first == null) {
-                    addMessage(ChatRole.NARRATION, "这里还没有剧情文件。去「设置 → 剧情同步」同步一点故事回来吧。")
+                    addMessage(ChatRole.NARRATION, "这里还没有剧情文件。去「设置 → 剧情同步」填 manifest 地址拉一份回来吧。")
                     persist()
                 } else {
                     startStory(first)
@@ -261,26 +309,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         storyId = story.id
         allDone = false
         addMessage(ChatRole.SYSTEM, "章节开始 · " + story.title)
-        enterNode(story, story.start)
+        enterNode(story, story.startNodeId())
     }
 
     fun advanceStory() {
         val story = activeStory ?: return
         val node = activeNode ?: return
-        val lines = node.linesFor(affinity)
+        val lines = node.linesFor(affinity, mood)
 
         if (revealed < lines.size) {
-            addMessage(ChatRole.YOCITU, lines[revealed])
+            addLine(lines[revealed])
             revealed += 1
-            if (revealed >= lines.size && node.choicesFor(affinity).isNotEmpty()) {
-                awaitingChoice = true
-            }
+            if (revealed >= lines.size && node.choicesFor(affinity, mood).isNotEmpty()) awaitingChoice = true
             persist()
             return
         }
 
-        // 选项全部被好感度条件挡住时，不卡在这里，直接往下走
-        if (node.choicesFor(affinity).isNotEmpty()) {
+        if (node.choicesFor(affinity, mood).isNotEmpty()) {
             awaitingChoice = true
             persist()
             return
@@ -298,7 +343,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val story = activeStory ?: return
         awaitingChoice = false
         addMessage(ChatRole.USER, choice.text)
-        if (choice.affinity != 0) applyAffinity(choice.affinity)
+        applyRewards(choice.affinity, choice.candy, choice.flower, choice.mood)
 
         val next = choice.next
         if (next.isBlank()) {
@@ -321,16 +366,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         nodeId = node.id
         revealed = 0
-        val lines = node.linesFor(affinity)
-        val choices = node.choicesFor(affinity)
+        val lines = node.linesFor(affinity, mood)
+        val choices = node.choicesFor(affinity, mood)
         awaitingChoice = lines.isEmpty() && choices.isNotEmpty()
 
-        // 进门好感度：同一章节的同一节点只发一次，避免来回跑重复领
-        if (node.affinity != 0) {
-            val key = story.id + "/" + node.id
+        if (node.affinity != 0 || node.candy != 0 || node.flower != 0 || node.mood != 0) {
+            val key = story.id + "/" + node.id + "/" + node.rewardKey()
             if (!claimed.contains(key)) {
                 claimed = claimed + key
-                applyAffinity(node.affinity)
+                applyRewards(node.affinity, node.candy, node.flower, node.mood)
             }
         }
 
@@ -343,48 +387,123 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         persist()
     }
 
-    /**
-     * 一章读完：自动接着读下一章；后面没有章节了就停在「敬请期待」，
-     * 不再把用户丢回第一章重来。
-     */
+    /** 下一章：链接剧本 > 条件替换剧本 > 顺序下一章 */
+    private fun pickNext(current: Story?, endedNode: String?): Story? {
+        val list = playableStories
+        if (current == null) return list.firstOrNull()
+
+        val chained = list
+            .filter { it.id != current.id && it.afterStoryId == current.id }
+            .filter { it.afterNodeId.isNullOrBlank() || it.afterNodeId == endedNode }
+            .maxByOrNull { it.priority }
+        if (chained != null) return chained
+
+        val index = list.indexOfFirst { it.id == current.id }
+        val ordered = if (index >= 0 && index + 1 < list.size) list[index + 1] else null
+        val replacing = list
+            .filter { it.id != current.id }
+            .filter { it.requires != null && it.requires.met(affinity, mood) }
+            .maxByOrNull { it.priority }
+        return replacing ?: ordered
+    }
+
     private fun finishChapter() {
         val current = activeStory
-        val index = stories.indexOfFirst { it.id == current?.id }
-        val next = if (index >= 0 && index + 1 < stories.size) stories[index + 1] else null
+        val endedNode = nodeId
+        val index = playableStories.indexOfFirst { it.id == current?.id }
 
         nodeId = null
         revealed = 0
         awaitingChoice = false
         typingId = null
 
+        val next = pickNext(current, endedNode)
         if (next != null) {
-            addMessage(
-                ChatRole.SYSTEM,
-                "——《" + (current?.title ?: "本章") + "》完 · 接着读《" + next.title + "》——",
-            )
+            addMessage(ChatRole.SYSTEM, "——《" + (current?.title ?: "本章") + "》完 · 接着读《" + next.title + "》——")
             storyId = next.id
             allDone = false
-            enterNode(next, next.start)
-        } else {
-            addMessage(ChatRole.SYSTEM, "——《" + (current?.title ?: "本章") + "》完——")
-            addMessage(ChatRole.NARRATION, "后面的章节还在写，敬请期待。")
-            storyId = null
-            allDone = true
-            persist()
+            enterNode(next, next.startNodeId())
+            return
         }
+
+        addMessage(ChatRole.SYSTEM, "——《" + (current?.title ?: "本章") + "》完——")
+        addMessage(ChatRole.NARRATION, "后面的章节还在写，敬请期待。")
+        storyId = null
+        allDone = true
+
+        // 官方十章读完：象征性重启整个系统
+        if (!isCustomPersona && playableStories.size >= 10 && index == 9) reboot = true
+        persist()
     }
 
-    private fun applyAffinity(delta: Int) {
-        val next = (affinity + delta).coerceIn(AFFINITY_MIN, AFFINITY_MAX)
-        val real = next - affinity
-        affinity = next
-        if (real != 0) {
-            affinityPing = if (real > 0) "好感度 +$real" else "好感度 $real"
+    fun dismissReboot() {
+        if (!reboot) return
+        reboot = false
+        addMessage(ChatRole.SYSTEM, "系统重启完成 · YokituOS 0.4.0")
+        persist()
+    }
+
+    private fun applyRewards(affinityDelta: Int, candyDelta: Int, flowerDelta: Int, moodDelta: Int) {
+        val parts = mutableListOf<String>()
+
+        if (affinityDelta != 0) {
+            val next = (affinity + affinityDelta).coerceIn(AFFINITY_MIN, AFFINITY_MAX)
+            val real = next - affinity
+            affinity = next
+            if (real != 0) parts.add(if (real > 0) "好感度 +$real" else "好感度 $real")
+        }
+        if (candyDelta != 0) {
+            val next = (candy + candyDelta).coerceAtLeast(0)
+            val real = next - candy
+            candy = next
+            if (real != 0) parts.add(if (real > 0) "糖果 +$real" else "糖果 $real")
+        }
+        if (flowerDelta != 0) {
+            val next = (flower + flowerDelta).coerceAtLeast(0)
+            val real = next - flower
+            flower = next
+            if (real != 0) parts.add(if (real > 0) "小花 +$real" else "小花 $real")
+        }
+        if (moodDelta != 0) {
+            val d = moodDelta.coerceIn(-MOOD_STEP, MOOD_STEP)
+            val next = (mood + d).coerceIn(MOOD_MIN, MOOD_MAX)
+            val real = next - mood
+            mood = next
+            if (real != 0) parts.add(if (real > 0) "心情 +$real" else "心情 $real")
+        }
+
+        if (parts.isNotEmpty()) {
+            affinityPing = parts.joinToString(" · ")
             pingStamp += 1
         }
     }
 
-    /** 撤回一条自己发的消息：它和之后的记录全删，好感度/进度回到发之前。 */
+    /** 吃掉一颗糖：消耗 1 颗，弹一句非剧本短语 */
+    fun eatCandy() {
+        if (candy <= 0) {
+            toast = "还没有糖果，剧情里会掉"
+            return
+        }
+        candy -= 1
+        val phrases = activeCharacter.eatPhrases.ifEmpty { listOf("嗯，甜的。") }
+        phrasePing = phrases.random().fillUserName(settings.userName)
+        phraseStamp += 1
+        persist()
+    }
+
+    /** 把糖还给他：消耗 1 颗，换一句回复 */
+    fun giveBackCandy() {
+        if (candy <= 0) {
+            toast = "还没有糖果可以还"
+            return
+        }
+        candy -= 1
+        val phrases = activeCharacter.giveBackPhrases.ifEmpty { listOf("……谢谢。") }
+        phrasePing = phrases.random().fillUserName(settings.userName)
+        phraseStamp += 1
+        persist()
+    }
+
     fun undoTo(messageId: String) {
         val index = messages.indexOfFirst { it.id == messageId }
         if (index < 0) return
@@ -395,6 +514,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         target.snap?.let { snap ->
             affinity = snap.affinity.coerceIn(AFFINITY_MIN, AFFINITY_MAX)
+            mood = snap.mood.coerceIn(MOOD_MIN, MOOD_MAX)
+            candy = snap.candy.coerceAtLeast(0)
+            flower = snap.flower.coerceAtLeast(0)
             storyId = snap.storyId
             nodeId = snap.nodeId
             revealed = snap.revealed
@@ -405,7 +527,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         messages = messages.take(index)
         typingId = null
         affinityPing = null
-        toast = "已撤回，进度已回退"
+        toast = "已撤回，进度和奖励一起退回"
         persist()
     }
 
@@ -454,22 +576,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun buildSystemPrompt(): String {
         val s = settings
         val builder = StringBuilder()
+        val person = s.activeCharacter
 
         if (s.isCustomPersona) {
             val name = s.customName.ifBlank { "自定义角色" }
             builder.appendLine("你现在扮演「" + name + "」，这是用户自己定义的角色，你不是 Yocitu。")
             builder.appendLine("角色设定（用户提供，优先遵守）：")
             builder.appendLine(s.customPersona.ifBlank { "（用户还没写设定，就演一个普通、友善、会接话的角色。）" })
-            builder.appendLine("对话风格：口语化，简短（一般 1-3 句），不要写长篇独白。")
-            builder.appendLine("边界：不做恋爱向、暧昧向互动；不提供有害内容；遇到这类话题自然地带开。")
         } else {
             OfficialPersona.PROMPT_LINES.forEach { builder.appendLine(it) }
+            if (person.persona.isNotBlank()) {
+                builder.appendLine("当前角色补充设定：")
+                builder.appendLine(person.persona)
+            }
         }
 
-        if (s.userName.isNotBlank()) {
-            builder.appendLine("你对用户的称呼是「" + s.userName + "」。")
-        }
-        builder.appendLine("当前好感度：" + affinity + "（" + AFFINITY_MIN + "-" + AFFINITY_MAX + "，只用来判断熟络程度，不要直接报数字）。")
+        builder.appendLine("对话风格：口语化，简短（一般 1-3 句），不要写长篇独白。")
+        builder.appendLine("边界：不做恋爱向、暧昧向互动；不提供有害内容；遇到这类话题自然地带开。")
+
+        if (s.userName.isNotBlank()) builder.appendLine("你对用户的称呼是「" + s.userName + "」。")
+        builder.appendLine("当前好感度：" + affinity + "（" + AFFINITY_MIN + "-" + AFFINITY_MAX + "，可能为负）。")
+        builder.appendLine("当前心情：" + mood + "（" + MOOD_MIN + "-" + MOOD_MAX + "）。")
+        builder.appendLine("用户糖果：" + candy + "，小花：" + flower + "。")
         if (!s.isCustomPersona && s.aiPersona.isNotBlank()) {
             builder.appendLine("补充设定（用户提供，优先遵守）：")
             builder.append(s.aiPersona)
@@ -479,35 +607,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- 同步 ----------
 
-    fun syncStories(owner: String, repo: String, path: String, site: String) {
+    fun syncStories(manifestInput: String) {
         if (syncBusy) return
-        // 官方 Yocitu 人设下路径是锁死的，只认官方目录；自定义角色才用用户填的仓库
-        val o = if (isCustomPersona) owner.trim() else OFFICIAL_STORY_OWNER
-        val r = if (isCustomPersona) repo.trim() else OFFICIAL_STORY_REPO
-        val pa = if (isCustomPersona) path.trim() else OFFICIAL_STORY_PATH
-        val si = if (isCustomPersona) site.trim() else OFFICIAL_STORY_SITE
-        if (o.isBlank() || r.isBlank()) {
-            toast = if (isCustomPersona) "自定义角色：请填上你自己的仓库 owner / repo" else "请先填写仓库 owner / repo"
+        val url = if (isCustomPersona) {
+            manifestInput.trim().ifBlank { settings.manifestUrl.trim() }
+        } else {
+            OFFICIAL_MANIFEST
+        }
+        if (url.isBlank()) {
+            toast = "先填 manifest 地址"
             return
         }
         syncBusy = true
         viewModelScope.launch {
-            runCatching { storySyncer.sync(o, r, pa, si) }
+            runCatching { storySyncer.syncManifest(url) }
                 .onSuccess { result ->
                     val saved = withContext(Dispatchers.IO) {
                         storyRepository.clearSynced()
                         result.files.count { (name, content) -> storyRepository.saveSynced(name, content) }
                     }
                     stories = withContext(Dispatchers.IO) { storyRepository.loadAll() }
-                    updateSettings {
-                        it.copy(
-                            storyOwner = o,
-                            storyRepo = r,
-                            storyPath = pa,
-                            storySite = si,
-                            lastSyncAt = System.currentTimeMillis(),
-                        )
+                    if (result.characters.isNotEmpty()) {
+                        updateSettings { s -> s.copy(characters = mergeCharacters(s.characters, result.characters)) }
                     }
+                    updateSettings { it.copy(manifestUrl = url, lastSyncAt = System.currentTimeMillis()) }
                     toast = if (saved > 0) {
                         "同步完成：$saved 个剧情文件（" + result.source + "）"
                     } else {
@@ -517,6 +640,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 .onFailure { e -> toast = "同步失败：" + (e.message ?: "未知错误") }
             syncBusy = false
         }
+    }
+
+    /** manifest 里带角色就用 manifest 的，用户自己加的保留 */
+    private fun mergeCharacters(local: List<CharacterDef>, remote: List<CharacterDef>): List<CharacterDef> {
+        val merged = local.toMutableList()
+        remote.forEach { r ->
+            val idx = merged.indexOfFirst { it.key == r.key }
+            if (idx >= 0) merged[idx] = r.copy(official = true) else merged.add(r.copy(official = true))
+        }
+        return merged
     }
 
     fun clearChat() {
@@ -543,7 +676,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         ignoreUnknownKeys = true
     }
 
-    /** 把设置 + 聊天存档打包成 *.ykos 备份文本。 */
     fun exportBackup(): String {
         val file = BackupFile(
             exportedAt = System.currentTimeMillis(),
@@ -551,6 +683,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             chat = ChatSave(
                 messages = messages,
                 affinity = affinity,
+                mood = mood,
+                candy = candy,
+                flower = flower,
                 storyId = storyId,
                 nodeId = nodeId,
                 revealed = revealed,
@@ -562,7 +697,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return backupJson.encodeToString(BackupFile.serializer(), file)
     }
 
-    /** 读回备份：设置、聊天记录、好感度、进度一起恢复。解析失败返回 false。 */
     fun importBackup(text: String): Boolean {
         val data = runCatching {
             backupJson.decodeFromString(BackupFile.serializer(), text)
@@ -571,6 +705,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         settings = data.settings
         messages = data.chat.messages
         affinity = data.chat.affinity.coerceIn(AFFINITY_MIN, AFFINITY_MAX)
+        mood = data.chat.mood.coerceIn(MOOD_MIN, MOOD_MAX)
+        candy = data.chat.candy.coerceAtLeast(0)
+        flower = data.chat.flower.coerceAtLeast(0)
         storyId = data.chat.storyId
         nodeId = data.chat.nodeId
         revealed = data.chat.revealed
@@ -591,6 +728,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun resetProgress() {
         affinity = 0
+        mood = 0
+        candy = 0
+        flower = 0
         messages = emptyList()
         storyId = null
         nodeId = null
@@ -608,6 +748,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun currentSavePoint(): SavePoint = SavePoint(
         affinity = affinity,
+        mood = mood,
+        candy = candy,
+        flower = flower,
         storyId = storyId,
         nodeId = nodeId,
         revealed = revealed,
@@ -616,23 +759,55 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         allDone = allDone,
     )
 
-    /** 所有发给界面的文字都过一遍 {user_name} 替换 */
-    private fun addMessage(role: ChatRole, text: String) {
+    private fun addMessage(
+        role: ChatRole,
+        text: String,
+        speaker: String? = null,
+        light: String? = null,
+        dark: String? = null,
+        ghost: Boolean = false,
+        outline: Boolean = false,
+        kind: String? = null,
+    ) {
         val message = ChatMessage(
             id = UUID.randomUUID().toString(),
             role = role.name,
             text = text.fillUserName(settings.userName),
             at = System.currentTimeMillis(),
             snap = if (role == ChatRole.USER) currentSavePoint() else null,
+            speaker = speaker,
+            light = light,
+            dark = dark,
+            ghost = ghost,
+            outline = outline,
+            kind = kind,
         )
         messages = messages + message
         if (role == ChatRole.YOCITU) typingId = message.id
+    }
+
+    /** 剧情台词：带说话人就描边气泡；名字就是当前角色就是「不是对用户说的」，半透明 */
+    private fun addLine(line: StoryLine) {
+        val name = line.speaker?.takeIf { it.isNotBlank() }
+        val ghost = name != null && name == personaName
+        addMessage(
+            role = ChatRole.YOCITU,
+            text = line.text,
+            speaker = name ?: personaName,
+            light = line.light,
+            dark = line.dark,
+            ghost = ghost,
+            outline = name != null && !ghost,
+        )
     }
 
     private fun persist() {
         val snapshot = ChatSave(
             messages = messages,
             affinity = affinity,
+            mood = mood,
+            candy = candy,
+            flower = flower,
             storyId = storyId,
             nodeId = nodeId,
             revealed = revealed,
