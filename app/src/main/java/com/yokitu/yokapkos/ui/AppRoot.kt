@@ -1,6 +1,7 @@
 package com.yokitu.yokapkos.ui
 
 import android.content.Context
+import android.content.res.Configuration
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -9,16 +10,18 @@ import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
@@ -32,12 +35,15 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
@@ -71,21 +78,18 @@ import java.util.Locale
 import kotlin.math.abs
 
 private enum class AppTab(val label: String, val icon: ImageVector, val help: String) {
-    Home("主页", Icons.Filled.Home, "聊天页：点下方按钮推进剧情；轻点自己发的消息可以撤回；点上方「🍬」可以吃掉或还给他。"),
+    Home("主页", Icons.Filled.Home, "聊天页：点下方按钮推进剧情；轻点自己发的消息可以确认撤回；点上方「🍬」可以吃掉或还给他。电视上用方向键移动、确认键选择，左侧可以点章节。"),
     Yocitu("角色", Icons.Filled.Person, "角色页：看当前角色的设定和配色，可以在这里换角色、改颜色。"),
     Settings("设置", Icons.Filled.Settings, "设置页：角色管理、AI 对话、剧情同步（manifest 地址）、外观、数据备份、系统开关。"),
     About("关于", Icons.Filled.Info, "关于页：看版本号和构建号，装完可以对照一下是不是新版。"),
 }
 
 private const val UPDATE_NOTES =
-    "这次更新（0.5.0）：\n" +
-        "· 多角色：不再只有两个人，可以自己添加、删掉、换配色\n" +
-        "· 奖励：好感度、糖果、小花、心情（单次 ±15），都能为负\n" +
-        "· 时令剧本：特定日期前后 14 天内才会出现\n" +
-        "· 条件剧本：好感/心情达标就自动接上，或者从上一章的指定节点续写\n" +
-        "· 一剧多角色：对白可以带 [名字, 亮色, 暗色]\n" +
-        "· 非剧本短语：吃糖、还糖会弹一句短话\n" +
-        "· 开机 Logo 跟着主题色变色\n\n" +
+    "这次更新：\n" +
+        "· 电视、横屏、手机都支持：大屏走侧边导航 + 章节面板，遥控器方向键就能操作\n" +
+        "· 读过的章节锁住，「不能反复玩」，也就刷不了好感；想重来去设置里重置进度\n" +
+        "· 章节读完自动接下一章，全部读完留「敬请期待」\n" +
+        "· 多角色、奖励、时令剧本、条件剧本、非剧本短语\n\n" +
         "十章都读完了，后面的世界还在搭。谢谢你把这段路走完。"
 
 @Composable
@@ -130,7 +134,7 @@ private fun LoadingScreen() {
 }
 
 @Composable
-private fun StatusStrip() {
+private fun StatusStrip(isTv: Boolean, wide: Boolean) {
     var clock by remember { mutableStateOf(nowText()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -148,7 +152,21 @@ private fun StatusStrip() {
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
+            if (wide) {
+                Text(
+                    text = if (isTv) "   TV" else "   大屏",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+            }
             Spacer(modifier = Modifier.weight(1f))
+            if (isTv) {
+                Text(
+                    text = "方向键移动 · 确认键选择   ",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Text(
                 text = clock + "  ▪ ▪ ▪",
                 style = MaterialTheme.typography.labelSmall,
@@ -166,30 +184,69 @@ private fun MainShell(vm: AppViewModel, snackbarHostState: SnackbarHostState) {
     var tab by remember { mutableStateOf(AppTab.Home) }
     var showHelp by remember { mutableStateOf(false) }
 
-    ShakeWatcher(enabled = vm.settings.shakeHelp) { showHelp = true }
+    val configuration = LocalConfiguration.current
+    val isTv = (configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
 
-    Scaffold(
-        topBar = { StatusStrip() },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        bottomBar = {
-            NavigationBar {
-                AppTab.entries.forEach { item ->
-                    NavigationBarItem(
-                        selected = tab == item,
-                        onClick = { tab = item },
-                        icon = { Icon(imageVector = item.icon, contentDescription = item.label) },
-                        label = { Text(item.label) },
-                    )
+    ShakeWatcher(enabled = vm.settings.shakeHelp && !isTv) { showHelp = true }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        // 电视、横屏、平板走侧边导航；竖屏手机走底部导航
+        val wide = isTv || maxWidth >= 600.dp
+
+        Scaffold(
+            topBar = { StatusStrip(isTv = isTv, wide = wide) },
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            bottomBar = {
+                if (!wide) {
+                    NavigationBar {
+                        AppTab.entries.forEach { item ->
+                            NavigationBarItem(
+                                selected = tab == item,
+                                onClick = { tab = item },
+                                icon = { Icon(imageVector = item.icon, contentDescription = item.label) },
+                                label = { Text(item.label) },
+                            )
+                        }
+                    }
+                }
+            },
+        ) { paddingValues ->
+            Row(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
+                if (wide) {
+                    NavigationRail(modifier = Modifier.fillMaxHeight()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        AppTab.entries.forEach { item ->
+                            NavigationRailItem(
+                                selected = tab == item,
+                                onClick = { tab = item },
+                                icon = { Icon(imageVector = item.icon, contentDescription = item.label) },
+                                label = { Text(item.label) },
+                            )
+                        }
+                    }
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+
+                val page: @Composable () -> Unit = {
+                    when (tab) {
+                        AppTab.Home -> ChatScreen(vm, wide = wide)
+                        AppTab.Yocitu -> Box(modifier = Modifier.fillMaxSize()) {
+                            YocituScreen(vm, onOpenSettings = { tab = AppTab.Settings })
+                        }
+                        AppTab.Settings -> Box(modifier = Modifier.fillMaxSize()) { SettingsScreen(vm) }
+                        AppTab.About -> Box(modifier = Modifier.fillMaxSize()) { AboutScreen() }
+                    }
+                }
+
+                if (wide && tab != AppTab.Home) {
+                    // 大屏上文字页收窄居中，别拉成一整条
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        Box(modifier = Modifier.fillMaxHeight().widthIn(max = 900.dp)) { page() }
+                    }
+                } else {
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) { page() }
                 }
             }
-        },
-    ) { paddingValues ->
-        val content = Modifier.fillMaxSize().padding(paddingValues)
-        when (tab) {
-            AppTab.Home -> Box(modifier = content) { ChatScreen(vm) }
-            AppTab.Yocitu -> Box(modifier = content) { YocituScreen(vm, onOpenSettings = { tab = AppTab.Settings }) }
-            AppTab.Settings -> Box(modifier = content) { SettingsScreen(vm) }
-            AppTab.About -> Box(modifier = content) { AboutScreen() }
         }
     }
 
@@ -203,7 +260,7 @@ private fun MainShell(vm: AppViewModel, snackbarHostState: SnackbarHostState) {
     }
 }
 
-/** 有意灵一下手机（加速度突变 + 冷却）才触发，避免走路就弹 */
+/** 有意晃一下手机（加速度突变 + 冷却）才触发，避免走路就弹 */
 @Composable
 private fun ShakeWatcher(enabled: Boolean, onShake: () -> Unit) {
     val context = LocalContext.current

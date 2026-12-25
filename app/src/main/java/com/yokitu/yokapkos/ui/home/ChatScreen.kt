@@ -13,11 +13,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -45,6 +47,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,12 +66,13 @@ import com.yokitu.yokapkos.AppViewModel
 import com.yokitu.yokapkos.data.AFFINITY_MAX
 import com.yokitu.yokapkos.data.ChatMessage
 import com.yokitu.yokapkos.data.ChatRole
+import com.yokitu.yokapkos.data.Story
 import com.yokitu.yokapkos.data.toChatRole
 import com.yokitu.yokapkos.ui.theme.hexToColor
 import kotlinx.coroutines.delay
 
 @Composable
-fun ChatScreen(vm: AppViewModel) {
+fun ChatScreen(vm: AppViewModel, wide: Boolean = false) {
     val listState = rememberLazyListState()
     val messageCount = vm.messages.size
     var pendingUndo by remember { mutableStateOf<ChatMessage?>(null) }
@@ -94,39 +98,49 @@ fun ChatScreen(vm: AppViewModel) {
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().imePadding()) {
-        ChatHeader(vm, onTapCandy = { askCandy = true })
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Row(modifier = Modifier.fillMaxSize().imePadding()) {
+        if (wide) {
+            ChapterPanel(vm = vm, modifier = Modifier.width(300.dp).fillMaxHeight())
+            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
 
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (vm.messages.isEmpty()) {
-                EmptyChat(vm)
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(items = vm.messages, key = { it.id }) { message ->
-                        MessageItem(
-                            message = message,
-                            personaName = vm.personaName,
-                            animate = message.id == vm.typingId,
-                            onTypingDone = { vm.finishTyping(message.id) },
-                            onUndo = { pendingUndo = message },
-                        )
+        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            ChatHeader(vm, wide = wide, onTapCandy = { askCandy = true })
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (vm.messages.isEmpty()) {
+                    EmptyChat(vm)
+                } else {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize().widthIn(max = if (wide) 900.dp else 10_000.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(items = vm.messages, key = { it.id }) { message ->
+                                MessageItem(
+                                    message = message,
+                                    personaName = vm.personaName,
+                                    animate = message.id == vm.typingId,
+                                    wide = wide,
+                                    onTypingDone = { vm.finishTyping(message.id) },
+                                    onUndo = { pendingUndo = message },
+                                )
+                            }
+                        }
                     }
+                }
+
+                Column(modifier = Modifier.align(Alignment.TopCenter)) {
+                    PingBubble(ping = ping)
+                    PhraseBubble(ping = phrase)
                 }
             }
 
-            Column(modifier = Modifier.align(Alignment.TopCenter)) {
-                PingBubble(ping = ping)
-                PhraseBubble(ping = phrase)
-            }
+            ChatActionArea(vm, wide = wide)
         }
-
-        ChatActionArea(vm)
     }
 
     val undo = pendingUndo
@@ -165,6 +179,70 @@ fun ChatScreen(vm: AppViewModel) {
                 }) { Text("还给他") }
             },
         )
+    }
+}
+
+/** 大屏 / 电视左侧的章节列表：读过的章节直接禁用 */
+@Composable
+private fun ChapterPanel(vm: AppViewModel, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("章节", style = MaterialTheme.typography.titleSmall)
+        val list = vm.playableStories
+        if (list.isEmpty()) {
+            Text(
+                text = "暂无剧情，去「设置 → 剧情同步」拉一份",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(items = list, key = { it.id }) { story ->
+                    ChapterEntry(vm = vm, story = story)
+                }
+                item {
+                    Text(
+                        text = "读过的章节锁住了：想重来，去「设置 → 数据」重置进度。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChapterEntry(vm: AppViewModel, story: Story) {
+    val done = vm.isFinished(story)
+    val active = vm.activeStory?.id == story.id
+
+    Surface(
+        onClick = { vm.startStory(story) },
+        enabled = !done,
+        shape = RoundedCornerShape(12.dp),
+        color = when {
+            active -> MaterialTheme.colorScheme.primaryContainer
+            done -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            else -> MaterialTheme.colorScheme.surfaceVariant
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                text = story.title + if (done) " · 已读完" else "",
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (done) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -215,7 +293,7 @@ private fun PhraseBubble(ping: String?) {
 }
 
 @Composable
-private fun ChatHeader(vm: AppViewModel, onTapCandy: () -> Unit) {
+private fun ChatHeader(vm: AppViewModel, wide: Boolean, onTapCandy: () -> Unit) {
     var chapterMenu by remember { mutableStateOf(false) }
 
     Column(
@@ -262,25 +340,35 @@ private fun ChatHeader(vm: AppViewModel, onTapCandy: () -> Unit) {
             )
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box {
-                TextButton(onClick = { chapterMenu = true }) {
-                    Text(text = vm.activeStory?.title ?: "选择章节", maxLines = 1)
-                    Icon(imageVector = Icons.Filled.KeyboardArrowDown, contentDescription = null)
-                }
-                DropdownMenu(expanded = chapterMenu, onDismissRequest = { chapterMenu = false }) {
-                    val list = vm.playableStories
-                    if (list.isEmpty()) {
-                        DropdownMenuItem(text = { Text("暂无剧情") }, onClick = { chapterMenu = false })
-                    } else {
-                        list.forEach { story ->
-                            DropdownMenuItem(
-                                text = { Text(story.title) },
-                                onClick = {
-                                    chapterMenu = false
-                                    vm.startStory(story)
-                                },
-                            )
+        // 大屏已经有左侧章节面板，这里就不再放下拉
+        if (!wide) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box {
+                    TextButton(onClick = { chapterMenu = true }) {
+                        Text(text = vm.activeStory?.title ?: "选择章节", maxLines = 1)
+                        Icon(imageVector = Icons.Filled.KeyboardArrowDown, contentDescription = null)
+                    }
+                    DropdownMenu(expanded = chapterMenu, onDismissRequest = { chapterMenu = false }) {
+                        val list = vm.playableStories
+                        if (list.isEmpty()) {
+                            DropdownMenuItem(text = { Text("暂无剧情") }, onClick = { chapterMenu = false })
+                        } else {
+                            list.forEach { story ->
+                                val done = vm.isFinished(story)
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = story.title + if (done) " · 已读完" else "",
+                                            color = if (done) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    },
+                                    enabled = !done,
+                                    onClick = {
+                                        chapterMenu = false
+                                        vm.startStory(story)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -310,6 +398,7 @@ private fun MessageItem(
     message: ChatMessage,
     personaName: String,
     animate: Boolean,
+    wide: Boolean,
     onTypingDone: () -> Unit,
     onUndo: () -> Unit,
 ) {
@@ -359,6 +448,7 @@ private fun MessageItem(
             val accent = hexToColor(message.light ?: "#4DD0B1") ?: MaterialTheme.colorScheme.primary
             val ghost = message.ghost
             val outline = message.outline && !ghost
+            val bubbleMax = if (wide) 560.dp else 300.dp
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -389,7 +479,7 @@ private fun MessageItem(
                             bottomEnd = 16.dp,
                         ),
                         modifier = Modifier
-                            .widthIn(max = 300.dp)
+                            .widthIn(max = bubbleMax)
                             .then(
                                 when {
                                     isUser -> Modifier.clickable { onUndo() }
@@ -448,36 +538,41 @@ private fun EmptyChat(vm: AppViewModel) {
 }
 
 @Composable
-private fun ChatActionArea(vm: AppViewModel) {
+private fun ChatActionArea(vm: AppViewModel, wide: Boolean) {
     Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (vm.aiBusy) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                Text(
-                    text = vm.personaName + " 正在想…",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = if (wide) 720.dp else 10_000.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (vm.aiBusy) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text(
+                        text = vm.personaName + " 正在想…",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
 
-            when {
-                vm.settings.useAiMode -> AiInputRow(vm)
-                vm.visibleChoices.isNotEmpty() -> {
-                    vm.visibleChoices.forEach { choice ->
-                        OutlinedButton(onClick = { vm.choose(choice) }, modifier = Modifier.fillMaxWidth()) {
-                            Text(text = choice.text)
+                when {
+                    vm.settings.useAiMode -> AiInputRow(vm)
+                    vm.visibleChoices.isNotEmpty() -> {
+                        vm.visibleChoices.forEach { choice ->
+                            OutlinedButton(onClick = { vm.choose(choice) }, modifier = Modifier.fillMaxWidth()) {
+                                Text(text = choice.text)
+                            }
                         }
                     }
-                }
 
-                vm.activeNode != null -> Button(onClick = { vm.advanceStory() }, modifier = Modifier.fillMaxWidth()) {
-                    Text("继续")
-                }
+                    vm.activeNode != null -> Button(onClick = { vm.advanceStory() }, modifier = Modifier.fillMaxWidth()) {
+                        Text("继续")
+                    }
 
-                else -> StartBar(vm)
+                    else -> StartBar(vm)
+                }
             }
         }
     }
