@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -54,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +64,7 @@ import com.yokitu.yokapkos.data.AFFINITY_MAX
 import com.yokitu.yokapkos.data.ChatMessage
 import com.yokitu.yokapkos.data.ChatRole
 import com.yokitu.yokapkos.data.toChatRole
+import com.yokitu.yokapkos.ui.theme.hexToColor
 import kotlinx.coroutines.delay
 
 @Composable
@@ -70,12 +72,12 @@ fun ChatScreen(vm: AppViewModel) {
     val listState = rememberLazyListState()
     val messageCount = vm.messages.size
     var pendingUndo by remember { mutableStateOf<ChatMessage?>(null) }
+    var askCandy by remember { mutableStateOf(false) }
     val ping = vm.affinityPing
+    val phrase = vm.phrasePing
 
     LaunchedEffect(messageCount) {
-        if (messageCount > 0) {
-            listState.animateScrollToItem(messageCount - 1)
-        }
+        if (messageCount > 0) listState.animateScrollToItem(messageCount - 1)
     }
 
     LaunchedEffect(vm.pingStamp) {
@@ -85,8 +87,15 @@ fun ChatScreen(vm: AppViewModel) {
         }
     }
 
+    LaunchedEffect(vm.phraseStamp) {
+        if (vm.phrasePing != null) {
+            delay(3200)
+            vm.clearPhrase()
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
-        ChatHeader(vm)
+        ChatHeader(vm, onTapCandy = { askCandy = true })
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -111,11 +120,10 @@ fun ChatScreen(vm: AppViewModel) {
                 }
             }
 
-            // 好感度提示放到聊天区顶部，不再挡着底部按钮
-            AffinityPingBubble(
-                ping = ping,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
-            )
+            Column(modifier = Modifier.align(Alignment.TopCenter)) {
+                PingBubble(ping = ping)
+                PhraseBubble(ping = phrase)
+            }
         }
 
         ChatActionArea(vm)
@@ -127,10 +135,7 @@ fun ChatScreen(vm: AppViewModel) {
             onDismissRequest = { pendingUndo = null },
             title = { Text("撤回这条消息？") },
             text = {
-                Text(
-                    "「" + undo.text.take(20) + "」以及它之后的对话都会被删掉，" +
-                        "好感度和剧情进度一起回退到发这条消息之前。"
-                )
+                Text("「" + undo.text.take(20) + "」以及它之后的对话都会被删掉，好感度、糖果、小花、心情和剧情进度一起回退。")
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -138,22 +143,36 @@ fun ChatScreen(vm: AppViewModel) {
                     pendingUndo = null
                 }) { Text("撤回") }
             },
+            dismissButton = { TextButton(onClick = { pendingUndo = null }) { Text("取消") } },
+        )
+    }
+
+    if (askCandy) {
+        AlertDialog(
+            onDismissRequest = { askCandy = false },
+            title = { Text("这颗糖怎么办？") },
+            text = { Text("手里 " + vm.candy + " 颗糖。吃掉或者还给 " + vm.personaName + "，都会弹一句短话。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    askCandy = false
+                    vm.eatCandy()
+                }) { Text("吃掉") }
+            },
             dismissButton = {
-                TextButton(onClick = { pendingUndo = null }) { Text("取消") }
+                TextButton(onClick = {
+                    askCandy = false
+                    vm.giveBackCandy()
+                }) { Text("还给他") }
             },
         )
     }
 }
 
-/**
- * 好感度气泡。单独抽成一个 composable，避免在 Box 里直接调用
- * AnimatedVisibility 时被 Column 的作用域版本（ColumnScope.AnimatedVisibility）抢到。
- */
 @Composable
-private fun AffinityPingBubble(ping: String?, modifier: Modifier = Modifier) {
+private fun PingBubble(ping: String?) {
     AnimatedVisibility(
         visible = ping != null,
-        modifier = modifier,
+        modifier = Modifier.padding(top = 12.dp),
         enter = fadeIn() + slideInVertically { -it },
         exit = fadeOut() + slideOutVertically { -it },
     ) {
@@ -173,7 +192,30 @@ private fun AffinityPingBubble(ping: String?, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ChatHeader(vm: AppViewModel) {
+private fun PhraseBubble(ping: String?) {
+    AnimatedVisibility(
+        visible = ping != null,
+        enter = fadeIn(),
+        exit = fadeOut(),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            tonalElevation = 4.dp,
+            modifier = Modifier.padding(top = 44.dp, start = 24.dp, end = 24.dp),
+        ) {
+            Text(
+                text = ping ?: "",
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChatHeader(vm: AppViewModel, onTapCandy: () -> Unit) {
     var chapterMenu by remember { mutableStateOf(false) }
 
     Column(
@@ -196,18 +238,18 @@ private fun ChatHeader(vm: AppViewModel) {
             }
             AssistChip(
                 onClick = { },
-                label = { Text("好感度 " + vm.affinity + " / " + AFFINITY_MAX) },
+                label = { Text("好感 " + vm.affinity + "/" + AFFINITY_MAX) },
                 leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Filled.Favorite,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    Icon(Icons.Filled.Favorite, contentDescription = null, modifier = Modifier.padding(2.dp))
                 },
             )
         }
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RewardChip("心情", vm.mood.toString(), false) { }
+            RewardChip("🍬", vm.candy.toString(), true, onTapCandy)
+            RewardChip("🌼", vm.flower.toString(), false) { }
+            Spacer(modifier = Modifier.weight(1f))
             FilterChip(
                 selected = !vm.settings.useAiMode,
                 onClick = { vm.setMode(false) },
@@ -218,34 +260,48 @@ private fun ChatHeader(vm: AppViewModel) {
                 onClick = { vm.setMode(true) },
                 label = { Text("AI") },
             )
-            Spacer(modifier = Modifier.weight(1f))
-            if (!vm.settings.useAiMode) {
-                Box {
-                    TextButton(onClick = { chapterMenu = true }) {
-                        Text(text = vm.activeStory?.title ?: "选择章节", maxLines = 1)
-                        Icon(imageVector = Icons.Filled.KeyboardArrowDown, contentDescription = null)
-                    }
-                    DropdownMenu(expanded = chapterMenu, onDismissRequest = { chapterMenu = false }) {
-                        if (vm.stories.isEmpty()) {
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                TextButton(onClick = { chapterMenu = true }) {
+                    Text(text = vm.activeStory?.title ?: "选择章节", maxLines = 1)
+                    Icon(imageVector = Icons.Filled.KeyboardArrowDown, contentDescription = null)
+                }
+                DropdownMenu(expanded = chapterMenu, onDismissRequest = { chapterMenu = false }) {
+                    val list = vm.playableStories
+                    if (list.isEmpty()) {
+                        DropdownMenuItem(text = { Text("暂无剧情") }, onClick = { chapterMenu = false })
+                    } else {
+                        list.forEach { story ->
                             DropdownMenuItem(
-                                text = { Text("暂无剧情") },
-                                onClick = { chapterMenu = false },
+                                text = { Text(story.title) },
+                                onClick = {
+                                    chapterMenu = false
+                                    vm.startStory(story)
+                                },
                             )
-                        } else {
-                            vm.stories.forEach { story ->
-                                DropdownMenuItem(
-                                    text = { Text(story.title) },
-                                    onClick = {
-                                        chapterMenu = false
-                                        vm.startStory(story)
-                                    },
-                                )
-                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RewardChip(label: String, value: String, clickable: Boolean, onClick: () -> Unit) {
+    val modifier = if (clickable) Modifier.clickable { onClick() } else Modifier
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = modifier,
+    ) {
+        Text(
+            text = "$label $value",
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        )
     }
 }
 
@@ -299,11 +355,10 @@ private fun MessageItem(
                 }
             }
 
-            val visible = if (shown >= message.text.length) {
-                message.text
-            } else {
-                message.text.take(shown) + "▍"
-            }
+            val visible = if (shown >= message.text.length) message.text else message.text.take(shown) + "▍"
+            val accent = hexToColor(message.light ?: "#4DD0B1") ?: MaterialTheme.colorScheme.primary
+            val ghost = message.ghost
+            val outline = message.outline && !ghost
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -312,18 +367,24 @@ private fun MessageItem(
                 Column(horizontalAlignment = if (isUser) Alignment.End else Alignment.Start) {
                     if (!isUser) {
                         Text(
-                            text = personaName,
+                            text = message.speaker ?: personaName,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = accent,
                             modifier = Modifier.padding(start = 6.dp, bottom = 3.dp),
                         )
                     }
                     Surface(
-                        color = if (isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                        color = when {
+                            isUser -> MaterialTheme.colorScheme.primary
+                            ghost -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                            outline -> Color.Transparent
+                            else -> MaterialTheme.colorScheme.surfaceVariant
+                        },
                         contentColor = if (isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                        border = if (outline) BorderStroke(1.5.dp, accent) else null,
                         shape = RoundedCornerShape(
-                            topStart = if (isUser) 16.dp else 4.dp,
-                            topEnd = if (isUser) 4.dp else 16.dp,
+                            topStart = if (isUser) 16.dp else 6.dp,
+                            topEnd = if (isUser) 6.dp else 16.dp,
                             bottomStart = 16.dp,
                             bottomEnd = 16.dp,
                         ),
@@ -332,11 +393,7 @@ private fun MessageItem(
                             .then(
                                 when {
                                     isUser -> Modifier.clickable { onUndo() }
-                                    // 逐字显示还没走完时，点一下立刻补全
-                                    shown < message.text.length -> Modifier.clickable {
-                                        shown = message.text.length
-                                    }
-
+                                    shown < message.text.length -> Modifier.clickable { shown = message.text.length }
                                     else -> Modifier
                                 }
                             ),
@@ -344,7 +401,7 @@ private fun MessageItem(
                         Text(
                             text = visible,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodyLarge.takeIf { !ghost } ?: MaterialTheme.typography.bodyMedium,
                         )
                     }
                     if (isUser) {
@@ -382,7 +439,7 @@ private fun EmptyChat(vm: AppViewModel) {
         )
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            text = "点下面的「继续」进入剧情，或在设置的 AI 模式里自由聊天。\n自己发出去的消息轻点一下就能撤回，进度和好感度会一起退回去。",
+            text = "点下面的按钮进入剧情。上方「🍬」可以点，吃掉或还给他都会弹一句短话。",
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.outline,
@@ -410,19 +467,13 @@ private fun ChatActionArea(vm: AppViewModel) {
                 vm.settings.useAiMode -> AiInputRow(vm)
                 vm.visibleChoices.isNotEmpty() -> {
                     vm.visibleChoices.forEach { choice ->
-                        OutlinedButton(
-                            onClick = { vm.choose(choice) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
+                        OutlinedButton(onClick = { vm.choose(choice) }, modifier = Modifier.fillMaxWidth()) {
                             Text(text = choice.text)
                         }
                     }
                 }
 
-                vm.activeNode != null -> Button(
-                    onClick = { vm.advanceStory() },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                vm.activeNode != null -> Button(onClick = { vm.advanceStory() }, modifier = Modifier.fillMaxWidth()) {
                     Text("继续")
                 }
 
@@ -464,8 +515,7 @@ private fun AiInputRow(vm: AppViewModel) {
 private fun StartBar(vm: AppViewModel) {
     val story = vm.activeStory ?: vm.nextStory
     when {
-        // 全部章节都读完了：只留一句「敬请期待」，不会又从头重来
-        story == null && vm.stories.isNotEmpty() -> Card(
+        story == null && vm.playableStories.isNotEmpty() -> Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         ) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -484,7 +534,7 @@ private fun StartBar(vm: AppViewModel) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(text = "还没有可用剧情", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    text = "去「设置 → 剧情同步」拉一下剧情 JSON，或者在设置里打开 AI 模式直接聊。",
+                    text = "去「设置 → 剧情同步」填 manifest 地址拉一份剧情，或者打开 AI 模式直接聊。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
