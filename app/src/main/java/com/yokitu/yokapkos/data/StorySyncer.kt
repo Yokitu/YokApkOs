@@ -2,6 +2,7 @@ package com.yokitu.yokapkos.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -13,22 +14,20 @@ import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
 /**
- * 剧情同步：把仓库目录下的剧情 JSON 拉到本地。
+ * 剧情同步：只认 manifest 地址（强制）。
  *
- * 下载线路按国内网络的可用性排序，逐个尝试，谁先成功用谁：
- * 1. 自建网站（Pages + 自定义域名）直链 —— 最快、不限流
- * 2. GitHub API 给的 download_url
- * 3. jsDelivr CDN（cdn / gcore）
- * 4. raw.githubusercontent.com
- * 5. ghfast.top 反代
+ * manifest.json 支持两种写法：
+ *   ["01_a.json", "02_b.json"]
+ *   { "files": ["01_a.json"], "characters": [ { "id": "yocitu", "name": "Yocitu", ... } ] }
  *
- * 文件清单也有兜底：网站目录里的 manifest.json → GitHub API 目录接口 → jsDelivr 清单。
+ * 文件按 manifest 所在目录下载，拉不下来就换一行建镜像 / CDN 再试。
  */
 class StorySyncer {
 
     data class Result(
         val files: List<Pair<String, String>>,
         val source: String,
+        val characters: List<CharacterDef> = emptyList(),
     )
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -39,116 +38,51 @@ class StorySyncer {
         .retryOnConnectionFailure(false)
         .build()
 
-    suspend fun sync(
-        owner: String,
-        repo: String,
-        path: String,
-        site: String = "",
-        branch: String = "main",
-    ): Result = withContext(Dispatchers.IO) {
-        val o = owner.trim()
-        val r = repo.trim()
-        if (o.isEmpty() || r.isEmpty()) error("请先填写仓库 owner / repo")
+    suspend fun syncManifest(rawUrl: String): Result = withContext(Dispatchers.IO) {
+        val manifestUrl = normalize(rawUrl)
+        if (manifestUrl.isBlank()) error("先填 manifest 地址（例如 .../manifest.json）")
 
-        val dirPath = escape(path.trim().trim('/'))
-        val siteBase = siteBaseOf(site)
+        val body = tryGet(manifestUrl)
+            ?: error("拉不到 manifest：$manifestUrl，检查地址能不能在浏览器里打开")
+        val root = runCatching { json.parseToJsonElement(body) }.getOrNull()
+            ?: error("manifest 不是合法 JSON")
 
         val names = LinkedHashSet<String>()
-        val downloads = HashMap<String, String>()
-        val sources = mutableListOf<String>()
+        var chars: List<CharacterDef> = emptyList()
 
-        // 线路 A：网站目录下的 manifest.json
-        if (siteBase != null) {
-            val url = if (dirPath.isEmpty()) "$siteBase/manifest.json" else "$siteBase/$dirPath/manifest.json"
-            val listed = tryGet(url)?.let { parseManifest(it) }.orEmpty()
-            if (listed.isNotEmpty()) {
-                names.addAll(listed)
-                sources.add("网站直链")
+        when (root) {
+            is JsonArray -> root.forEach { item ->
+                val name = runCatching { item.jsonPrimitive.contentOrNull }.getOrNull().orEmpty().trim()
+                if (isStoryName(name)) names.add(name)
             }
-        }
 
-        // 线路 B：GitHub API 目录接口
-        val apiUrl = if (dirPath.isEmpty()) {
-            "https://api.github.com/repos/$o/$r/contents?ref=$branch"
-        } else {
-            "https://api.github.com/repos/$o/$r/contents/$dirPath?ref=$branch"
-        }
-        val apiBody = tryGet(apiUrl)
-        if (apiBody != null) {
-            var added = false
-            try {
-                val items = when (val el = json.parseToJsonElement(apiBody)) {
-                    is JsonArray -> el
-                    is JsonObject -> JsonArray(listOf(el))
-                    else -> JsonArray(emptyList())
+            is JsonObject -> {
+                (root["files"] as? JsonArray)?.forEach { item ->
+                    val name = runCatching { item.jsonPrimitive.contentOrNull }.getOrNull().orEmpty().trim()
+                    if (isStoryName(name)) names.add(name)
                 }
-                for (item in items) {
-                    val obj = item.jsonObject
-                    val name = obj["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                    val type = obj["type"]?.jsonPrimitive?.contentOrNull
-                    if (type == "file" && isStoryName(name)) {
-                        names.add(name)
-                        obj["download_url"]?.jsonPrimitive?.contentOrNull
-                            ?.takeIf { it.isNotBlank() }
-                            ?.let { downloads[name] = it }
-                        added = true
-                    }
+                (root["characters"] as? JsonArray)?.let { arr ->
+                    chars = runCatching {
+                        json.decodeFromJsonElement(ListSerializer(CharacterDef.serializer()), arr)
+                    }.getOrDefault(emptyList())
                 }
-            } catch (e: Exception) {
-                // 解析失败就当这条线拿不到，继续走下一个
             }
-            if (added) sources.add("GitHub API")
+
+            else -> error("manifest 内容看不懂，应该是数组或带 files 的对象")
         }
 
-        // 线路 C：jsDelivr 的仓库文件清单
-        val flatUrl = "https://data.jsdelivr.com/v1/packages/gh/$o/$r@$branch?structure=flat"
-        val flatBody = tryGet(flatUrl)
-        if (flatBody != null) {
-            var added = false
-            try {
-                val array = json.parseToJsonElement(flatBody).jsonObject["files"] as? JsonArray
-                    ?: JsonArray(emptyList())
-                val prefix = if (dirPath.isEmpty()) "" else "$dirPath/"
-                for (item in array) {
-                    val full = item.jsonObject["name"]?.jsonPrimitive?.contentOrNull.orEmpty().trimStart('/')
-                    if (full.startsWith(prefix)) {
-                        val name = full.removePrefix(prefix)
-                        if (!name.contains('/') && isStoryName(name)) {
-                            names.add(name)
-                            added = true
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                // 同上，拿不到就算了
-            }
-            if (added) sources.add("jsDelivr")
-        }
+        if (names.isEmpty()) error("manifest 里没有剧情文件（要 .json，且不是 manifest.json 本身）")
 
-        if (names.isEmpty()) {
-            val fallback = siteBase ?: "https://$o.github.io/$r"
-            val where = if (dirPath.isEmpty()) fallback else "$fallback/$dirPath"
-            error("拉不到剧情清单：网站直链、GitHub API、jsDelivr 都没成功。用手机浏览器打开 $where 看看能不能访问")
-        }
-
+        val base = manifestUrl.substringBeforeLast('/', "")
         val files = mutableListOf<Pair<String, String>>()
         val failed = mutableListOf<String>()
 
         for (name in names.sorted()) {
-            val tail = if (dirPath.isEmpty()) escape(name) else "$dirPath/" + escape(name)
-            val urls = mutableListOf<String>()
-            if (siteBase != null) urls.add("$siteBase/$tail")
-            downloads[name]?.let { urls.add(it) }
-            urls.add("https://cdn.jsdelivr.net/gh/$o/$r@$branch/$tail")
-            urls.add("https://gcore.jsdelivr.net/gh/$o/$r@$branch/$tail")
-            urls.add("https://raw.githubusercontent.com/$o/$r/$branch/$tail")
-            urls.add("https://ghfast.top/https://raw.githubusercontent.com/$o/$r/$branch/$tail")
-
             var content: String? = null
-            for (url in urls) {
-                val body = tryGet(url) ?: continue
-                if (looksLikeStory(body)) {
-                    content = body
+            for (url in candidateUrls(base, name)) {
+                val text = tryGet(url) ?: continue
+                if (looksLikeStory(text)) {
+                    content = text
                     break
                 }
             }
@@ -156,21 +90,41 @@ class StorySyncer {
         }
 
         if (files.isEmpty()) {
-            error("剧情文件一个都没拿到（" + failed.joinToString("、") + "），手机可能连不上这些线路")
+            error("剧情文件一个都没拉到（" + failed.joinToString("、") + "），检查 manifest 旁边的文件能不能直接打开")
         }
 
-        val from = sources.joinToString(" + ").ifEmpty { "GitHub" }
-        val note = if (failed.isEmpty()) "" else "，跳过 " + failed.size + " 个"
-        Result(files = files, source = from + note)
+        val note = if (failed.isEmpty()) "manifest 直链" else "manifest 直链，跳过 ${failed.size} 个"
+        Result(files = files, source = note, characters = chars)
     }
 
     // ---------- 内部 ----------
+
+    private fun candidateUrls(base: String, name: String): List<String> {
+        if (base.isBlank()) return emptyList()
+        val escaped = escape(name)
+        val direct = "$base/$escaped"
+        val list = mutableListOf(direct, "$base/$name")
+        // GitHub raw 拉不动时，同一份内容也在 jsDelivr 上
+        val marker = "raw.githubusercontent.com/"
+        if (base.contains(marker)) {
+            val tail = base.substringAfter(marker)
+            val parts = tail.split("/")
+            if (parts.size >= 3) {
+                val owner = parts[0]
+                val repo = parts[1]
+                val rest = parts.drop(3).joinToString("/")
+                val dir = if (rest.isBlank()) "" else "$rest/"
+                list.add("https://cdn.jsdelivr.net/gh/$owner/$repo@${parts[2]}/$dir$escaped")
+            }
+        }
+        return list
+    }
 
     private fun tryGet(url: String): String? {
         val request = Request.Builder()
             .url(url)
             .header("Accept", "*/*")
-            .header("User-Agent", "YokApkOs-Android")
+            .header("User-Agent", "YokituOS-Android")
             .build()
         return try {
             client.newCall(request).execute().use { response ->
@@ -179,21 +133,6 @@ class StorySyncer {
         } catch (e: Exception) {
             null
         }
-    }
-
-    private fun parseManifest(body: String): List<String> {
-        val out = mutableListOf<String>()
-        val el = runCatching { json.parseToJsonElement(body) }.getOrNull() ?: return out
-        val array = when (el) {
-            is JsonArray -> el
-            is JsonObject -> el["files"] as? JsonArray
-            else -> null
-        } ?: return out
-        for (item in array) {
-            val name = runCatching { item.jsonPrimitive.contentOrNull }.getOrNull().orEmpty().trim()
-            if (isStoryName(name) && !name.contains('/')) out.add(name)
-        }
-        return out
     }
 
     private fun looksLikeStory(body: String): Boolean {
@@ -209,16 +148,15 @@ class StorySyncer {
     }
 
     private fun isStoryName(name: String): Boolean =
-        name.endsWith(".json", ignoreCase = true) && !name.equals("manifest.json", ignoreCase = true)
+        name.isNotBlank() && name.endsWith(".json", ignoreCase = true) &&
+            !name.equals("manifest.json", ignoreCase = true) && !name.contains("://")
 
-    private fun escape(p: String): String =
-        p.split('/').joinToString("/") { it.replace(" ", "%20") }
+    private fun escape(p: String): String = p.split('/').joinToString("/") { it.replace(" ", "%20") }
 
-    private fun siteBaseOf(raw: String): String? {
-        var host = raw.trim()
-        if (host.isEmpty()) return null
-        host = host.removePrefix("https://").removePrefix("http://").trimEnd('/')
-        if (host.isEmpty()) return null
-        return "https://$host"
+    private fun normalize(raw: String): String {
+        var url = raw.trim()
+        if (url.isEmpty()) return ""
+        if (!url.startsWith("http://") && !url.startsWith("https://")) url = "https://" + url
+        return url
     }
 }
