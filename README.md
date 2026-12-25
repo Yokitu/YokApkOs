@@ -1,138 +1,58 @@
-# YokApkOs
+# YokituOS
 
-**Yokitu "OS" :)**
+一个把自己伪装成「操作系统」的聊天 / 剧情 App。Kotlin + Jetpack Compose（Material3），单 Activity，数据全部存在本机。
 
-> 一个 Android App（APK），名字叫“APK OS”，并不是真的 .iso 操作系统镜像。
+> 它自己管自己叫 APK OS，但那只是设定里的名字；应用名是 **YokituOS**。
 
-> 现在下载效果会不符合预期:)
+## 下载
 
-## 📖 这是什么？
+去 [Releases](https://github.com/Yokitu/YokApkOs/releases) 拿最新的 `YokituOS-<版本>-<构建号>.apk`。
 
-**YokApkOs** 是一个面向 Android 的 App，里面住着 **Yocitu** —— Yokitu 的分身（男生）。
+- **release 包 + 固定签名**：后续版本可以直接覆盖安装，不用每次卸载重装。
+- 从旧的 debug 签名版切过来需要先卸载一次（会清本地记录，建议先在设置里导一份备份）。
+- 装好后到「关于」页看「构建」后面的编号，和 Release 标题对得上就是新版。
 
-在这里，你可以通过这个伪操作系统（就是个 apk，不要当真啦～）和 Yocitu 聊天，体验另一世界观下的独特交互。
+## 功能
 
-> 💡 注：它与主小说《Tirvod Rilet (TrVR)》是不同故事线，但会相关（例如 Yk 与 Jd 的相遇，Yc 是知道的）。
+- **剧情模式**：JSON 剧本，节点、旁白、分支选项、逐字显示；章节读完自动接下一章，全部读完停在「敬请期待」。
+- **多角色**：不止两个角色，可以添加、删除、改名、改亮色 / 暗色，切换当前角色。
+- **奖励系统**：好感度（-1000~1000）、糖果、小花、心情（-100~100，单次 ±15），都可以为负。
+- **时令剧本**：`season` 写的日期前后 14 天内才会出现。
+- **条件剧本**：好感 / 心情达标自动替换下一章；也可以挂上一章某个节点，从指定对话接着写。
+- **一剧多角色对白**：台词可以写成 `[名字, 亮色, 暗色, 文本]`，别的角色用描边气泡，名字等于当前角色时用半透明气泡（不是对用户说的）。
+- **非剧本短语**：聊天页点「🍬」可以吃掉或还给他，弹一句短话。
+- **AI 对话**：任何 OpenAI 兼容接口（Base URL + Key + 模型），人设可改。
+- **外观**：主题色预设 / 自选 / 从壁纸取色；开机 Logo 跟着主题色变色；顶部有 OS 状态条。
+- **晃动提示**：有意晃一下手机弹当前页面说明，可在设置关掉。
+- **十章结局**：官方剧情十章读完后象征性重启：关机 → 带 Logo 的更新屏 → 恭喜弹窗。
+- **备份**：导出 `backup_日期_时间.ykos`（设置 + 角色 + 聊天 + 奖励 + 进度），可恢复。
+- **撤回**：点自己发过的消息，确认后退回那条之前的记录、好感度、奖励和剧情进度。
 
-## ✨ 现在有什么
+剧情格式见 [`docs/STORY_CONDITIONS.md`](docs/STORY_CONDITIONS.md)。
 
-| 页面 | 内容 |
-| --- | --- |
-| **开始（初次引导）** | 欢迎页 → 新手教程（聊天 / 剧情 / AI / 好感度）→ 起用户名 |
-| **主页** | 聊天窗口：旁白、台词（逐字弹出，点一下补全）、选项、继续按钮；顶栏显示章节与好感度；可在「剧情 / AI」间切换 |
-| **角色** | 当前人设是谁、怎么相处、好感度进度（官方 / 自定义分别介绍） |
-| **设置** | 用户名、角色人设（官方只读 / 自定义可改）、AI 接口（Base URL / Key / 模型）、剧情同步、主题（浅色 / 深色 / 主题色 / 壁纸取色）、清空数据 |
-| **关于** | 版本与构建号、项目介绍、相关链接、技术栈、团队、协议 |
+## 构建
 
-- **人设**：默认是官方 Yocitu（人设锁定，AI 模式下只能预览不能改）；切到「自定义」后可以自己写角色名和 AI 人设、同步自己仓库的剧情，官方剧情不再同步。
-- **剧情模式**：点「继续」逐句推进，出现选项时选择，不同选项给不同好感度（0–1000，同一节点只加一次）。
-- **AI 模式**：填任意 OpenAI 兼容接口即可自由对话，和剧情共用一个聊天窗口（AI 模式不加减好感度）。
-- **撤回**：点自己发出去的消息，确认后那条及之后的记录会被删掉，好感度与剧情进度一起回退。
-- **剧情同步**：优先走网站直链（`tiry.itlaozai.top`），不通再退 GitHub API / jsDelivr / 反代，之后离线可读；App 内置一章示例。
-- **主题**：不再锁死绿色，8 个预设色 + 自定义 `#RRGGBB` + 从壁纸取色。
-- **本地优先**：用户名、聊天记录、好感度、API Key 全存在本机，无广告、不收集数据。
-
-## 📦 下载 APK
-
-每次 push 到 `main` 都会自动构建，并发布到两个地方：
-
-- **最新构建（稳定入口）**：[Releases · nightly](https://github.com/Yokitu/YokApkOs/releases/tag/nightly)（tag 固定是 `nightly`，文件每次覆盖）
-- **本次构建的独立 Release**：tag 就是构建号，例如 [`b28-d66fcd8`](https://github.com/Yokitu/YokApkOs/releases/tag/b28-d66fcd8) —— 「发行版」列表里每多一条新记录，就是一个新版本
-
-两种文件都是同一个包：
-
-- `APKOS-<版本号>-<构建号>.apk` —— 每次构建都不同，拿到手就知道是哪一版
-- `app-debug.apk` —— 稳定链接，内容每次同步更新
-
-装完去「关于」页看 `版本 0.2.0（2）· 构建 bXX-xxxxxxx`，对得上就是新版（debug 签名，升级前请先卸载旧版）。
-
-## 📝 剧情怎么写
-
-看 **[docs/STORY_FORMAT.md](./docs/STORY_FORMAT.md)**，只有四个东西：`narration`（旁白）、`lines`（角色的话）、`choices`（选项）、`affinity`（好感度）。
-
-剧情文件放在 **[TiryWebsite/Tirvod/YokituAPK_OS](https://github.com/Yokitu/TiryWebsite/tree/main/Tirvod/YokituAPK_OS)**，App 里「设置 → 剧情同步」（从 GitHub 或 [这里](https://tiry.itlaozai.top/Tirvod/YokituAPK_OS/manifest.json) ）点一下就能读到全部有效剧情。
-
-新增一章时，记得把文件名加进同目录的 `manifest.json`（不想加也行，会退到 GitHub API，但有每小时 60 次的限制）。
-
-最小例子：
-
-```json
-{
-  "id": "yk_01",
-  "title": "开机第一天",
-  "start": "n1",
-  "nodes": [
-    {
-      "id": "n1",
-      "narration": "屏幕亮起。",
-      "lines": ["……有人把我唤醒了。"],
-      "next": "n2"
-    },
-    {
-      "id": "n2",
-      "narration": "光标闪了两下。",
-      "lines": ["你先说点什么吧。"],
-      "choices": [
-        { "text": "你好，Yocitu。", "next": "", "affinity": 5 }
-      ]
-    }
-  ]
-}
+```bash
+# 本地（需要 Android SDK 35 + JDK 17）
+./gradlew :app:assembleRelease -PbuildTag=local
 ```
 
-## 🛠️ 技术栈
+推 `main` 会自动跑 GitHub Actions：`assembleRelease` → 用仓库里的 `ci/release-keystore.b64` 解出固定签名 keystore → 发布到 `nightly` 和以构建号为 tag 的独立 Release。
 
-- Kotlin + Jetpack Compose + Material 3（单 Activity，无第三方 UI 库）
-- kotlinx.serialization（设置 / 聊天存档 / 剧情）
-- DataStore Preferences（本机设置）、OkHttp（AI 接口与 GitHub 同步）
-- minSdk 26 · targetSdk 35 · JVM 17
+签名参数可用环境变量覆盖：`KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`（默认 `yokituos` / `yokitu` / `yokituos`）。
 
-## 📁 目录结构
+## 目录
 
 ```
 app/src/main/java/com/yokitu/yokapkos/
-├─ YokApp.kt              # Application + 手写依赖容器
-├─ MainActivity.kt
-├─ AppViewModel.kt        # 设置 / 剧情 / AI / 同步 / 撤回 全部状态
-├─ data/                  # 数据层：设置、聊天存档、剧情、同步、AI 客户端、人设
-└─ ui/
-   ├─ AppRoot.kt          # 主题 + 底部导航（主页 / 角色 / 设置 / 关于）
-   ├─ onboarding/         # 初次引导（欢迎 → 教程 → 用户名）
-   ├─ home/               # 聊天窗口
-   ├─ yocitu/             # 角色信息页
-   ├─ settings/           # 设置
-   ├─ about/              # 关于
-   ├─ components/         # 通用卡片 / 输入框
-   └─ theme/              # Material3 配色（种子色生成 + 壁纸取色）
-app/src/main/assets/stories/   # 内置示例剧情
+├── AppViewModel.kt        # 剧情推进、奖励、多角色、条件剧本、备份
+├── YokApp.kt / MainActivity.kt
+├── data/                  # 设置与存档、剧情仓库、同步、模型
+└── ui/                    # AppRoot（OS 壳）/ home / yocitu / settings / about / theme
+ci/                        # 固定签名 keystore（base64）
+docs/                      # 剧情格式说明
 ```
 
-## 🔨 构建
+## License
 
-仓库自带 GitHub Actions（`.github/workflows/android.yml`）：每次 push 到 `main` 会自动构建 debug 与 release（debug 签名）APK，同时发布到 `nightly`（稳定链接）和一个以构建号命名的 Release（发行版列表里能看到每一次构建）。
-
-本地构建需要 JDK 17 + Android SDK 35：
-
-```bash
-gradle :app:assembleDebug
-gradle :app:assembleDebug -PbuildTag=mytag   # 想让「关于」页显示指定构建号时
-```
-
-> 仓库里没有提交 Gradle Wrapper 的 jar，所以用系统安装的 Gradle 8.9（或让 Android Studio 自己生成 wrapper）。
-
-## 🔗 相关链接
-
-- **Tiry 团队官网**：[tiry.itlaozai.top](https://tiry.itlaozai.top/)
-- **TiryWebsite 主仓库**：[Yokitu/TiryWebsite](https://github.com/Yokitu/TiryWebsite)
-- **剧情文件目录**：[TiryWebsite/Tirvod/YokituAPK_OS](https://github.com/Yokitu/TiryWebsite/tree/main/Tirvod/YokituAPK_OS)
-
-## 👥 团队信息
-
-- **开发者**：天边橒（团长）· [@Yokitu](https://github.com/Yokitu)
-- **团队**：Tiry 团队
-
-> 都是学生党，更新可能较慢，敬请谅解。
-
-## 📄 开源协议
-
-本项目采用 [MIT License](./LICENSE) 开源协议。
+MIT
