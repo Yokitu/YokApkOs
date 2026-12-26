@@ -13,7 +13,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,20 +43,23 @@ fun RecoveryScreen(
 ) {
     var index by remember { mutableIntStateOf(0) }
     var confirmReset by remember { mutableStateOf(false) }
-    var drag by remember { mutableFloatStateOf(0f) }
+    var drag by remember { mutableStateOf(0f) }
     val focus = remember { FocusRequester() }
-
-    fun activate(i: Int) {
-        when (i) {
-            0 -> onExport()
-            1 -> onImport()
-            2 -> confirmReset = true
-            else -> onReboot()
-        }
-    }
 
     val codes = listOf("Zecto ot", "Zecto et", "Mir ulo", "Ree oruct nor YokituOS")
     val labels = listOf("导出", "导入", "恢复出厂设置", "重启回 YokituOS")
+
+    fun activate(i: Int) {
+        if (i == 0) {
+            onExport()
+        } else if (i == 1) {
+            onImport()
+        } else if (i == 2) {
+            confirmReset = true
+        } else {
+            onReboot()
+        }
+    }
 
     LaunchedEffect(Unit) { focus.requestFocus() }
 
@@ -70,25 +72,17 @@ fun RecoveryScreen(
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) {
                     false
+                } else if (event.key == Key.DirectionUp) {
+                    index = (index + codes.size - 1) % codes.size
+                    true
+                } else if (event.key == Key.DirectionDown) {
+                    index = (index + 1) % codes.size
+                    true
+                } else if (event.key == Key.DirectionCenter || event.key == Key.Enter) {
+                    activate(index)
+                    true
                 } else {
-                    when (event.key) {
-                        Key.DirectionUp -> {
-                            index = (index + codes.size - 1) % codes.size
-                            true
-                        }
-
-                        Key.DirectionDown -> {
-                            index = (index + 1) % codes.size
-                            true
-                        }
-
-                        Key.DirectionCenter, Key.Enter -> {
-                            activate(index)
-                            true
-                        }
-
-                        else -> false
-                    }
+                    false
                 }
             }
             .pointerInput(Unit) {
@@ -170,8 +164,7 @@ fun RecoveryScreen(
             title = { Text("Mir ulo") },
             text = {
                 Text(
-                    "恢复出厂设置会清掉设置、角色、聊天记录、好感度与进度，回到第一次打开的样子。" +
-                        "Shizuku 授权不在本应用里，不用管。要继续吗？",
+                    "恢复出厂设置会清掉设置、角色、聊天记录、好感度与进度，回到第一次打开的样子。要继续吗？",
                 )
             },
             confirmButton = {
