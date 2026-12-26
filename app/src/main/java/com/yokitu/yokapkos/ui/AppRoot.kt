@@ -43,6 +43,7 @@ import com.yokitu.yokapkos.ChatActivity
 import com.yokitu.yokapkos.R
 import com.yokitu.yokapkos.SettingsActivity
 import com.yokitu.yokapkos.TasksActivity
+import com.yokitu.yokapkos.TiyoriumActivity
 import com.yokitu.yokapkos.ui.components.SectionCard
 import com.yokitu.yokapkos.ui.onboarding.OnboardingScreen
 import com.yokitu.yokapkos.ui.shell.AppShell
@@ -52,10 +53,11 @@ import kotlinx.coroutines.delay
 
 private const val UPDATE_NOTES =
     "这次更新：\n" +
-        "· 改成多 Activity：主页、聊天、任务管理器、设置各是各的页\n" +
-        "· 主页变成多任务菜单，不再用底部导航条\n" +
-        "· 新的任务管理器：好感/心情曲线（10 分钟到 7 天，点图看当时数值）、角色切换、AI 供应商切换、剧情同步、隐私仪表盘\n" +
-        "· 顶部状态条还是没回来，电视的操作提示在标题行右侧\n\n" +
+        "· Tiyorium 真正上线：可选桌面，一目了然文案按早上/中午/下午/晚上/半夜换，带低电量、日期、音乐播放提醒，长按或菜单键开菜单\n" +
+        "· YokituOS 能上密码了：4~16 位 PIN、字母数字混用、3×3 图案，三种随你挑；Tiyorium 不锁\n" +
+        "· 锁屏长按标题可以缩回去，不输密码也能退回启动器\n" +
+        "· 设置里把角色 / AI / 同步搬去了任务管理器，腾出的位置给了 Yokisogro 工坊（存 .yipp）\n" +
+        "· 电视上方向键不好操作的页，按菜单键都能弹出一张动作菜单\n\n" +
         "十章都读完了，后面的世界还在搭。谢谢你把这段路走完。"
 
 @Composable
@@ -128,15 +130,15 @@ private fun HomeScreen(vm: AppViewModel) {
                 TaskRow("任务管理器", "数值曲线、角色、AI 供应商、同步剧情、隐私仪表盘") {
                     context.startActivity(Intent(context, TasksActivity::class.java))
                 }
-                TaskRow("设置", "外观、备份、系统开关；Yokisogro 以后也在这里") {
+                TaskRow("设置", "外观、备份、系统开关、Yokisogro（Scratch 式工坊）") {
                     context.startActivity(Intent(context, SettingsActivity::class.java))
                 }
-                TaskRow("Tiyorium", "启动器、一目了然、密码，下一版装上") {
-                    vm.notify("Tiyorium 还在做，0.9.0 见")
+                TaskRow("Tiyorium", "启动器、一目了然、密码") {
+                    context.startActivity(Intent(context, TiyoriumActivity::class.java))
                 }
 
                 Text(
-                    text = "遇到不会用的页面，晃一下手机，或在弹窗菜单里选「查看帮助」；电视上用菜单键。",
+                    text = "遇到不会用的页面，晃一下手机，或在弹窗菜单里选「查看帮助」；电视上按菜单键。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
