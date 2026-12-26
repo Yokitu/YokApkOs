@@ -3,11 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Shizuku：角色要执行 reboot recovery 时借它的 shell 身份。
-         ShizukuProvider 由 dev.rikka.shizuku:provider 自带的 manifest 注册，这里不重复写，否则合并冲发。 -->
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
 
-    <!-- 电视、平板、手机都能装：触摸屏和 Leanback 都不是必需 -->
     <uses-feature
         android:name="android.hardware.touchscreen"
         android:required="false" />
@@ -39,6 +36,25 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".ChatActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".TasksActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density"
+            android:exported="false"
+            android:resizeableActivity="true" />
+
+        <activity
+            android:name=".SettingsActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density"
+            android:exported="false"
+            android:resizeableActivity="true" />
     </application>
 
 </manifest>
