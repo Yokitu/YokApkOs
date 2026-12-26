@@ -36,10 +36,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yokitu.yokapkos.data.LockStore
+import com.yokitu.yokapkos.ui.components.TvMenuDialog
+import com.yokitu.yokapkos.ui.components.menuKey
 
 /**
  * 启动锁屏：YokituOS 要密码，Tiyorium 不要。
- * 长按标题可以「缩回去」，不输密码就退回启动器。
+ * 长按标题可以「缩回去」；电视遥控器按菜单键弹菜单。
  */
 @Composable
 fun LockScreen(
@@ -51,9 +53,10 @@ fun LockScreen(
     onDismiss: () -> Unit,
 ) {
     var error by remember { mutableStateOf<String?>(null) }
+    var menu by remember { mutableStateOf(false) }
     val accent = MaterialTheme.colorScheme.primary
 
-    Surface(color = Color.Black, modifier = Modifier.fillMaxSize()) {
+    Surface(color = Color.Black, modifier = Modifier.fillMaxSize().menuKey { menu = true }) {
         Column(
             modifier = Modifier.fillMaxSize().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -106,6 +109,17 @@ fun LockScreen(
             Spacer(modifier = Modifier.height(18.dp))
             TextButton(onClick = onDismiss) { Text("缩回去", color = Color.White.copy(alpha = 0.5f)) }
         }
+    }
+
+    if (menu) {
+        TvMenuDialog(
+            title = "YokituOS",
+            items = listOf(
+                "缩回去" to { onDismiss() },
+                "说明：密码在 Tiyorium 设置里改" to {},
+            ),
+            onDismiss = { menu = false },
+        )
     }
 }
 
@@ -214,8 +228,22 @@ private fun PatternPad(
     onUnlocked: () -> Unit,
 ) {
     var path by remember { mutableStateOf(listOf<Int>()) }
+    var menu by remember { mutableStateOf(false) }
 
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    fun check() {
+        val value = path.joinToString("-")
+        if (value == secret) {
+            onUnlocked()
+        } else {
+            onError("不对，再想想")
+            path = emptyList()
+        }
+    }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.menuKey { menu = true },
+    ) {
         Box(modifier = Modifier.size(240.dp)) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val step = size.width / 3f
@@ -265,22 +293,33 @@ private fun PatternPad(
             }) { Text("重画", color = Color.White.copy(alpha = 0.6f)) }
             TextButton(
                 enabled = path.size >= 4,
-                onClick = {
-                    val value = path.joinToString("-")
-                    if (value == secret) {
-                        onUnlocked()
-                    } else {
-                        onError("不对，再想想")
-                        path = emptyList()
-                    }
-                },
+                onClick = { check() },
             ) { Text("解锁", color = accent) }
         }
         Text(
-            text = "依次点四个以上圆点；电视上用方向键选点、确认键添加",
+            text = "依次点四个以上圆点；电视上按菜单键逐个选",
             color = Color.White.copy(alpha = 0.4f),
             style = MaterialTheme.typography.labelSmall,
             textAlign = TextAlign.Center,
+        )
+    }
+
+    if (menu) {
+        TvMenuDialog(
+            title = "图案：按顺序选点",
+            items = (0..8).map { idx ->
+                ("第 " + (path.size + 1) + " 步：点 " + (idx / 3 + 1) + " 行 " + (idx % 3 + 1) + " 列") to {
+                    onError(null)
+                    if (!path.contains(idx) && path.size < 9) path = path + idx
+                }
+            } + listOf(
+                "重画" to {
+                    onError(null)
+                    path = emptyList()
+                },
+                "解锁" to { check() },
+            ),
+            onDismiss = { menu = false },
         )
     }
 }

@@ -41,6 +41,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yokitu.yokapkos.AppViewModel
 import com.yokitu.yokapkos.data.GlanceStore
+import com.yokitu.yokapkos.ui.components.TvMenuDialog
+import com.yokitu.yokapkos.ui.components.menuKey
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -100,6 +102,7 @@ fun TiyoriumScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .menuKey { menu = true }
             .pointerInput(Unit) { detectTapGestures(onLongPress = { menu = true }) },
     ) {
         Column(
@@ -172,7 +175,7 @@ fun TiyoriumScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
             Text(
-                text = "长按任意位置打开菜单 · 电量 " + battery + "%" + if (charging) "（充电中）" else "",
+                text = "菜单键 / 长按打开菜单 · 电量 " + battery + "%" + if (charging) "（充电中）" else "",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline,
                 textAlign = TextAlign.Center,
@@ -181,19 +184,15 @@ fun TiyoriumScreen(
     }
 
     if (menu) {
-        AlertDialog(
-            onDismissRequest = { menu = false },
-            title = { Text("Tiyorium") },
-            text = { Text("启动器设置里有密码（YokituOS 要，这里不要）和「一目了然」文案。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    menu = false
-                    onOpenLauncherSettings()
-                }) { Text("启动器设置") }
-            },
-            dismissButton = {
-                TextButton(onClick = { menu = false }) { Text("关掉") }
-            },
+        TvMenuDialog(
+            title = "Tiyorium",
+            items = listOf(
+                "启动器设置（密码 / 一目了然）" to { onOpenLauncherSettings() },
+                "进 YokituOS" to { onOpenYokituOS() },
+                "任务管理器" to { onOpenTasks() },
+                "说明：密码只在 YokituOS 用，这里不锁" to {},
+            ),
+            onDismiss = { menu = false },
         )
     }
 }
