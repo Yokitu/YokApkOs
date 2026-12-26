@@ -3,6 +3,7 @@ package com.yokitu.yokapkos.ui.lock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,22 +22,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -59,13 +52,10 @@ fun LockScreen(
 ) {
     var error by remember { mutableStateOf<String?>(null) }
     val accent = MaterialTheme.colorScheme.primary
-    val focus = remember { FocusRequester() }
-
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
     Surface(color = Color.Black, modifier = Modifier.fillMaxSize()) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(24.dp).focusRequester(focus),
+            modifier = Modifier.fillMaxSize().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -73,9 +63,7 @@ fun LockScreen(
                 text = title,
                 color = Color.White,
                 style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.pointerInput(Unit) {
-                    androidx.compose.foundation.gestures.detectTapGestures(onLongPress = { onDismiss() })
-                },
+                modifier = Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { onDismiss() }) },
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
@@ -131,15 +119,6 @@ private fun PinPad(
 ) {
     var input by remember { mutableStateOf("") }
 
-    fun commit(value: String) {
-        if (value == secret) {
-            onUnlocked()
-        } else {
-            onError("不对，再想想")
-            input = ""
-        }
-    }
-
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = if (input.isEmpty()) "输入 PIN" else "●".repeat(input.length),
@@ -159,7 +138,6 @@ private fun PinPad(
         rows.forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 row.forEach { key ->
-                    val isDigit = key.length == 1 && key[0].isDigit()
                     Box(
                         modifier = Modifier
                             .size(64.dp)
@@ -168,7 +146,11 @@ private fun PinPad(
                                 onError(null)
                                 when (key) {
                                     "删" -> if (input.isNotEmpty()) input = input.dropLast(1)
-                                    "好" -> commit(input)
+                                    "好" -> if (input == secret) onUnlocked() else {
+                                        onError("不对，再想想")
+                                        input = ""
+                                    }
+
                                     else -> if (input.length < 16) input += key
                                 }
                             },
@@ -184,13 +166,8 @@ private fun PinPad(
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
-        if (isPinLongEnough(input)) {
-            Text""
-        }
     }
 }
-
-private fun isPinLongEnough(input: String): Boolean = input.length >= 4
 
 @Composable
 private fun AlnumPad(
@@ -218,7 +195,9 @@ private fun AlnumPad(
         }
         Spacer(modifier = Modifier.height(10.dp))
         TextButton(onClick = {
-            if (input == secret) onUnlocked() else {
+            if (input == secret) {
+                onUnlocked()
+            } else {
                 onError("不对，再想想")
                 input = ""
             }
@@ -235,16 +214,6 @@ private fun PatternPad(
     onUnlocked: () -> Unit,
 ) {
     var path by remember { mutableStateOf(listOf<Int>()) }
-
-    fun check() {
-        val value = path.joinToString("-")
-        if (value == secret) {
-            onUnlocked()
-        } else {
-            onError("不对，再想想")
-            path = emptyList()
-        }
-    }
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(modifier = Modifier.size(240.dp)) {
@@ -294,9 +263,18 @@ private fun PatternPad(
                 onError(null)
                 path = emptyList()
             }) { Text("重画", color = Color.White.copy(alpha = 0.6f)) }
-            TextButton(onClick = { check() }, enabled = path.size >= 4) {
-                Text("解锁", color = accent)
-            }
+            TextButton(
+                enabled = path.size >= 4,
+                onClick = {
+                    val value = path.joinToString("-")
+                    if (value == secret) {
+                        onUnlocked()
+                    } else {
+                        onError("不对，再想想")
+                        path = emptyList()
+                    }
+                },
+            ) { Text("解锁", color = accent) }
         }
         Text(
             text = "依次点四个以上圆点；电视上用方向键选点、确认键添加",
