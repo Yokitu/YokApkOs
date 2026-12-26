@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.yokitu.yokapkos.data.AiClient
 import com.yokitu.yokapkos.data.ChatStore
+import com.yokitu.yokapkos.data.CrashHandler
 import com.yokitu.yokapkos.data.SettingsStore
 import com.yokitu.yokapkos.data.StatPoint
 import com.yokitu.yokapkos.data.StatsStore
@@ -32,6 +33,7 @@ class YokApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashHandler.install(this)
         container = AppContainer(this)
         vm = AppViewModel(this)
         startStatsRecorder()
