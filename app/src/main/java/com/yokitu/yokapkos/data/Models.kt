@@ -22,7 +22,6 @@ import kotlin.math.abs
 
 const val AFFINITY_MIN = -1000
 const val AFFINITY_MAX = 1000
-
 const val MOOD_MIN = -100
 const val MOOD_MAX = 100
 const val MOOD_STEP = 15
@@ -280,6 +279,8 @@ data class StoryNode(
     val next: String? = null,
     val choices: List<StoryChoice> = emptyList(),
     val variants: List<StoryVariant> = emptyList(),
+    /** 剧情里想让系统跑一条命令：写 shell 字段，走 Shizuku；一次确认，危险命令每次确认 */
+    val shell: String? = null,
 )
 
 @Serializable
