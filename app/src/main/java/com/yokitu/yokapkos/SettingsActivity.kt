@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.yokitu.yokapkos.ui.settings.RecoverySettingsScreen
 import com.yokitu.yokapkos.ui.settings.SettingsScreen
 import com.yokitu.yokapkos.ui.shell.AppShell
