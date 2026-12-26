@@ -1,147 +1,69 @@
 package com.yokitu.yokapkos.ui
 
-import android.content.Context
-import android.content.res.Configuration
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
-import android.os.SystemClock
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yokitu.yokapkos.AppViewModel
 import com.yokitu.yokapkos.BuildConfig
+import com.yokitu.yokapkos.ChatActivity
 import com.yokitu.yokapkos.R
-import com.yokitu.yokapkos.data.ShizukuGate
-import com.yokitu.yokapkos.data.ShizukuHelper
-import com.yokitu.yokapkos.ui.about.AboutScreen
-import com.yokitu.yokapkos.ui.home.ChatScreen
+import com.yokitu.yokapkos.SettingsActivity
+import com.yokitu.yokapkos.TasksActivity
+import com.yokitu.yokapkos.ui.components.SectionCard
 import com.yokitu.yokapkos.ui.onboarding.OnboardingScreen
-import com.yokitu.yokapkos.ui.recovery.RecoveryScreen
-import com.yokitu.yokapkos.ui.settings.RecoverySettingsScreen
-import com.yokitu.yokapkos.ui.settings.SettingsScreen
+import com.yokitu.yokapkos.ui.shell.AppShell
 import com.yokitu.yokapkos.ui.theme.YokTheme
 import com.yokitu.yokapkos.ui.theme.hexToColor
-import com.yokitu.yokapkos.ui.yocitu.YocituScreen
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import kotlin.math.abs
-
-private enum class AppTab(val label: String, val icon: ImageVector, val help: String) {
-    Home("主页", Icons.Filled.Home, "聊天页：点下方按钮推进剧情；轻点自己发的消息可以确认撤回；点上方「🍬」可以吃掉或还给他。电视上用方向键移动、确认键选择，左侧可以点章节。"),
-    Yocitu("角色", Icons.Filled.Person, "角色页：看当前角色的设定和配色，可以在这里换角色、改颜色。"),
-    Settings("设置", Icons.Filled.Settings, "设置页：角色管理、AI 对话、剧情同步（manifest 地址）、外观、数据备份、系统开关。"),
-    Recovery("恢复", Icons.Filled.Build, "恢复页：管理是否允许角色使用 Shizuku，也能直接看看 YokituOS Recovery 长什么样。晃动手机也能回到这里。"),
-    About("关于", Icons.Filled.Info, "关于页：看版本号和构建号，装完可以对照一下是不是新版。"),
-}
 
 private const val UPDATE_NOTES =
     "这次更新：\n" +
-        "· 去掉了顶部那条状态横条，界面干净了一点\n" +
-        "· 新增「恢复」页：允许角色使用 Shizuku（默认关）、心情降到 -15 时角色会提这件事\n" +
-        "· 真的重启前要你二次确认：本机 Recovery（带完整警告，10 秒后才能点）或 YokituOS Recovery\n" +
-        "· YokituOS Recovery：Zecto ot / Zecto et / Mir ulo / Ree oruct nor YokituOS，手机上下滑、电视方向键\n" +
-        "· 电视、横屏、手机都支持：大屏走侧边导航 + 章节面板\n" +
-        "· 读过的章节锁住、「不能反复玩」，也就刷不了好感；想重来去设置里重置进度\n\n" +
+        "· 改成多 Activity：主页、聊天、任务管理器、设置各是各的页\n" +
+        "· 主页变成多任务菜单，不再用底部导航条\n" +
+        "· 新的任务管理器：好感/心情曲线（10 分钟到 7 天，点图看当时数值）、角色切换、AI 供应商切换、剧情同步、隐私仪表盘\n" +
+        "· 顶部状态条还是没回来，电视的操作提示在标题行右侧\n\n" +
         "十章都读完了，后面的世界还在搭。谢谢你把这段路走完。"
-
-/** 本机 Recovery 的警告：用户给的原文，一字未改 */
-private const val NATIVE_RECOVERY_WARNING =
-    "最后警告\n\n" +
-        "如果操作不当，有可能会对本机造成破坏。\n\n" +
-        "在类原生安卓Recovery中，手机重启完成后，按音量键切换到“Power off”，再按电源键确认，即可重启退出Recovery。\n\n" +
-        "你的部分应用，如Shizuku，重启玩要重新激活。\n\n" +
-        "如果你不确定接下来会发生什么，请点击“回到上一屏”，选择“启动YokituOS Recovery”，重启后，上下滑动或按遥控器上下键，选择“Ree oruct nor YokituOS”即可恢复。"
 
 @Composable
 fun AppRoot(vm: AppViewModel) {
-    val themeMode = vm.settings.themeMode
-    val dark = when (themeMode) {
-        1 -> false
-        2 -> true
-        else -> isSystemInDarkTheme()
-    }
-    val seed = hexToColor(vm.settings.themeSeed)
-
-    YokTheme(darkTheme = dark, seed = seed) {
-        val snackbarHostState = remember { SnackbarHostState() }
-        val toast = vm.toast
-
-        LaunchedEffect(toast) {
-            if (toast != null) {
-                snackbarHostState.showSnackbar(toast)
-                vm.consumeToast()
-            }
-        }
-
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            when {
-                vm.loading -> LoadingScreen()
-                !vm.settings.onboarded -> OnboardingScreen(vm, snackbarHostState)
-                else -> AppContent(vm, snackbarHostState)
-            }
-        }
+    when {
+        vm.loading -> LoadingScreen()
+        !vm.settings.onboarded -> OnboardingGate(vm)
+        else -> HomeScreen(vm)
     }
 }
 
@@ -152,277 +74,97 @@ private fun LoadingScreen() {
     }
 }
 
-private fun backupStamp(): String =
-    SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-
 @Composable
-private fun AppContent(vm: AppViewModel, snackbarHostState: SnackbarHostState) {
+private fun OnboardingGate(vm: AppViewModel) {
+    val themeMode = vm.settings.themeMode
+    val dark = when (themeMode) {
+        1 -> false
+        2 -> true
+        else -> isSystemInDarkTheme()
+    }
+    YokTheme(darkTheme = dark, seed = hexToColor(vm.settings.themeSeed)) {
+        val snackbar = remember { SnackbarHostState() }
+        val toast = vm.toast
+        LaunchedEffect(toast) {
+            if (toast != null) {
+                snackbar.showSnackbar(toast)
+                vm.consumeToast()
+            }
+        }
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            OnboardingScreen(vm, snackbar)
+        }
+    }
+}
+
+/** 主页 = 多任务菜单 */
+@Composable
+private fun HomeScreen(vm: AppViewModel) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val configuration = LocalConfiguration.current
-    val isTv = (configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
-
-    var recovery by remember { mutableStateOf(false) }
-    var askShizuku by remember { mutableStateOf(false) }
-    var nativeWarn by remember { mutableStateOf(false) }
-    var armed by remember { mutableStateOf(true) }
-    var countdown by remember { mutableIntStateOf(10) }
-
-    // 心情掉到 -15 以下：只有在「允许角色使用 Shizuku」开着时，角色才会提这件事
-    LaunchedEffect(vm.mood) {
-        if (vm.mood <= -15 && armed && ShizukuGate.allowed(context)) {
-            askShizuku = true
-            armed = false
-        }
-        if (vm.mood > -15) armed = true
-    }
-
-    // 「重启手机」必须等 10 秒才能点
-    LaunchedEffect(nativeWarn) {
-        if (nativeWarn) {
-            countdown = 10
-            while (countdown > 0) {
-                delay(1000)
-                countdown -= 1
-            }
-        }
-    }
-
-    val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri ->
-        if (uri != null) {
-            val text = vm.exportBackup()
-            scope.launch {
-                val ok = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { out -> out.write(text.toByteArray()) }
-                            ?: error("open failed")
-                    }.isSuccess
-                }
-                vm.notify(if (ok) "备份已保存" else "备份保存失败，换个位置再试")
-            }
-        }
-    }
-
-    val importLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val text = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
-                    }.getOrNull()
-                }
-                when {
-                    text == null -> vm.notify("读不到这个文件")
-                    !vm.importBackup(text) -> vm.notify("这不是 YokituOS 的备份文件")
-                    else -> vm.notify("已从备份恢复")
-                }
-            }
-        }
-    }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        MainShell(vm, snackbarHostState, onOpenRecovery = { recovery = true })
-        if (vm.reboot) RebootSequence(onDone = { vm.dismissReboot() })
+        AppShell(
+            vm = vm,
+            title = "YokituOS",
+            subtitle = BuildConfig.VERSION_NAME + " · 多任务",
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SectionCard(title = "现在", subtitle = "一眼就能看到的数") {
+                    Text(
+                        text = vm.settings.displayName + " · 好感 " + vm.affinity +
+                            " · 心情 " + vm.mood + " · 糖果 " + vm.candy + " · 小花 " + vm.flower,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
 
-        if (recovery) {
-            RecoveryScreen(
-                isTv = isTv,
-                version = "YokituOS " + BuildConfig.VERSION_NAME,
-                onExport = { exportLauncher.launch("backup_" + backupStamp() + ".ykos") },
-                onImport = { importLauncher.launch(arrayOf("*/*")) },
-                onFactoryReset = {
-                    recovery = false
-                    vm.clearChat()
-                    vm.resetProgress()
-                    vm.replayOnboarding()
-                    vm.notify("恢复出厂设置完成，可以从头来了")
-                },
-                onReboot = {
-                    recovery = false
-                    vm.notify("已重启回 YokituOS")
-                },
+                Text("多任务", style = MaterialTheme.typography.titleMedium)
+
+                TaskRow("聊天 / AI", "剧情、多角色对话、AI 模式") {
+                    context.startActivity(Intent(context, ChatActivity::class.java))
+                }
+                TaskRow("任务管理器", "数值曲线、角色、AI 供应商、同步剧情、隐私仪表盘") {
+                    context.startActivity(Intent(context, TasksActivity::class.java))
+                }
+                TaskRow("设置", "外观、备份、系统开关；Yokisogro 以后也在这里") {
+                    context.startActivity(Intent(context, SettingsActivity::class.java))
+                }
+                TaskRow("Tiyorium", "启动器、一目了然、密码，下一版装上") {
+                    vm.notify("Tiyorium 还在做，0.9.0 见")
+                }
+
+                Text(
+                    text = "遇到不会用的页面，晃一下手机，或在弹窗菜单里选「查看帮助」；电视上用菜单键。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        if (vm.reboot) {
+            RebootSequence(onDone = { vm.dismissReboot() })
+        }
+    }
+}
+
+@Composable
+private fun TaskRow(title: String, subtitle: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-
-    if (askShizuku) {
-        AlertDialog(
-            onDismissRequest = { askShizuku = false },
-            title = { Text(vm.settings.displayName + " 想动一下系统") },
-            text = {
-                Text(
-                    "……本枟现在心情不太好。能把 Shizuku 借我用一下吗？\n\n" +
-                        "我想重启到 Recovery。你放心，不撞不碰的东西我不会去动；你要是不想，现在就拒我也行。",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    askShizuku = false
-                    nativeWarn = true
-                }) { Text("本机启动 Recovery") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    askShizuku = false
-                    recovery = true
-                }) { Text("启动 YokituOS Recovery") }
-            },
-        )
-    }
-
-    if (nativeWarn) {
-        AlertDialog(
-            onDismissRequest = { nativeWarn = false },
-            title = { Text("最后警告") },
-            text = { Text(NATIVE_RECOVERY_WARNING) },
-            confirmButton = {
-                TextButton(
-                    enabled = countdown == 0,
-                    onClick = {
-                        nativeWarn = false
-                        if (ShizukuHelper.rebootRecovery()) {
-                            vm.notify("已交给 Shizuku，马上重启到 Recovery")
-                        } else {
-                            vm.notify("Shizuku 没授权，改用 YokituOS Recovery")
-                            recovery = true
-                        }
-                    },
-                ) { Text(if (countdown > 0) "重启手机（" + countdown + "s）" else "重启手机") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    nativeWarn = false
-                    recovery = true
-                }) { Text("回到上一屏") }
-            },
-        )
-    }
-}
-
-@Composable
-private fun MainShell(vm: AppViewModel, snackbarHostState: SnackbarHostState, onOpenRecovery: () -> Unit) {
-    var tab by remember { mutableStateOf(AppTab.Home) }
-    var showHelp by remember { mutableStateOf(false) }
-
-    val configuration = LocalConfiguration.current
-    val isTv = (configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
-
-    ShakeWatcher(enabled = vm.settings.shakeHelp && !isTv) { showHelp = true }
-
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        // 电视、横屏、平板走侧边导航；竖屏手机走底部导航
-        val wide = isTv || maxWidth >= 600.dp
-
-        Scaffold(
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-            bottomBar = {
-                if (!wide) {
-                    NavigationBar {
-                        AppTab.entries.forEach { item ->
-                            NavigationBarItem(
-                                selected = tab == item,
-                                onClick = { tab = item },
-                                icon = { Icon(imageVector = item.icon, contentDescription = item.label) },
-                                label = { Text(item.label) },
-                            )
-                        }
-                    }
-                }
-            },
-        ) { paddingValues ->
-            Row(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
-                if (wide) {
-                    NavigationRail(modifier = Modifier.fillMaxHeight()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        AppTab.entries.forEach { item ->
-                            NavigationRailItem(
-                                selected = tab == item,
-                                onClick = { tab = item },
-                                icon = { Icon(imageVector = item.icon, contentDescription = item.label) },
-                                label = { Text(item.label) },
-                            )
-                        }
-                    }
-                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                }
-
-                val page: @Composable () -> Unit = {
-                    when (tab) {
-                        AppTab.Home -> ChatScreen(vm, wide = wide)
-                        AppTab.Yocitu -> Box(modifier = Modifier.fillMaxSize()) {
-                            YocituScreen(vm, onOpenSettings = { tab = AppTab.Settings })
-                        }
-
-                        AppTab.Settings -> Box(modifier = Modifier.fillMaxSize()) { SettingsScreen(vm) }
-                        AppTab.Recovery -> Box(modifier = Modifier.fillMaxSize()) {
-                            RecoverySettingsScreen(vm, onOpenRecovery = onOpenRecovery)
-                        }
-
-                        AppTab.About -> Box(modifier = Modifier.fillMaxSize()) { AboutScreen() }
-                    }
-                }
-
-                if (wide && tab != AppTab.Home) {
-                    // 大屏上文字页收窄居中，别拉成一整条
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                        Box(modifier = Modifier.fillMaxHeight().widthIn(max = 900.dp)) { page() }
-                    }
-                } else {
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) { page() }
-                }
-            }
-        }
-    }
-
-    if (showHelp) {
-        AlertDialog(
-            onDismissRequest = { showHelp = false },
-            title = { Text(tab.label + " · 这一页怎么用") },
-            text = { Text(tab.help + "\n\n（不想看到这个弹窗，可以到「设置 → 系统」里关掉晃动提示。）") },
-            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("知道了") } },
-        )
-    }
-}
-
-/** 有意晃一下手机（加速度突变 + 冷却）才触发，避免走路就弹 */
-@Composable
-private fun ShakeWatcher(enabled: Boolean, onShake: () -> Unit) {
-    val context = LocalContext.current
-    DisposableEffect(enabled) {
-        if (!enabled) return@DisposableEffect onDispose { }
-        val manager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-        val sensor = manager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        if (manager == null || sensor == null) return@DisposableEffect onDispose { }
-
-        var lastX = 0f
-        var lastY = 0f
-        var lastZ = 0f
-        var lastShake = 0L
-        val listener = object : SensorEventListener {
-            override fun onSensorChanged(event: SensorEvent?) {
-                val e = event ?: return
-                val x = e.values[0]
-                val y = e.values[1]
-                val z = e.values[2]
-                val delta = abs(x - lastX) + abs(y - lastY) + abs(z - lastZ)
-                lastX = x
-                lastY = y
-                lastZ = z
-                val now = SystemClock.elapsedRealtime()
-                if (delta > 22f && now - lastShake > 2500L) {
-                    lastShake = now
-                    onShake()
-                }
-            }
-
-            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
-        }
-        manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
-        onDispose { manager.unregisterListener(listener) }
     }
 }
 
