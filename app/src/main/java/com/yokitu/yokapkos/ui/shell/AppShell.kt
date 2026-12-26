@@ -48,6 +48,7 @@ import com.yokitu.yokapkos.YokApp
 import com.yokitu.yokapkos.data.ShizukuGate
 import com.yokitu.yokapkos.data.ShizukuHelper
 import com.yokitu.yokapkos.ui.recovery.RecoveryScreen
+import com.yokitu.yokapkos.ui.story.StoryShellGate
 import com.yokitu.yokapkos.ui.theme.YokTheme
 import com.yokitu.yokapkos.ui.theme.hexToColor
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +72,7 @@ private const val NATIVE_WARNING =
 
 private fun stampNow(): String = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
 
-/** 每个 Activity 共用的外壳：主题、标题行、帮劣、摇一摇、Shizuku、Recovery。 */
+/** 每个 Activity 共用的外壳：主题、标题行、帮助、摇一摇、Shizuku、Recovery。 */
 @Composable
 fun AppShell(
     vm: AppViewModel,
@@ -229,6 +230,8 @@ fun AppShell(
                         },
                     )
                 }
+
+                StoryShellGate(vm)
             }
         }
 
@@ -238,7 +241,7 @@ fun AppShell(
                 title = { Text(title + " · 这一页怎么用") },
                 text = {
                     Text(
-                        "遇到不知道怎么用的页面，晃一下手机、或者在弹窗菜单里选「查看帮助」。电视上用菜单键。\n\n（不想看到这个弹窗，可以到设置里关掉晃动提示。）",
+                        "遇到不知道怎么用的页面，晃一下手机、或者在弹窗菜单里选「查看帮助」。电视上按菜单键。\n\n（不想看到这个弹窗，可以到设置里关掉晃动提示。）",
                     )
                 },
                 confirmButton = { TextButton(onClick = { showHelp = false }) { Text("知道了") } },
