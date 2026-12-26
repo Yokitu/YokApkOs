@@ -74,6 +74,14 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".CrashActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:theme="@style/Theme.YokApkOs" />
+
+        <activity
             android:name=".ChatActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density"
             android:exported="false"
