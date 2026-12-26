@@ -3,10 +3,11 @@ package com.yokitu.yokapkos.data
 import android.content.Context
 import android.content.pm.PackageManager
 import rikka.shizuku.Shizuku
+import java.io.BufferedReader
 
 /**
- * Shizuku 桥：检测在不在、申请授权、以 shell 身份执行 reboot recovery。
- * 用户没装、没运行、没授权时全部安静返回 false，绝不崩。
+ * Shizuku 桥：检测在不在、申请授权、以 shell 身份跑命令（reboot recovery / dumpsys）。
+ * 没装、没运行、没授权时全部安静返回失败，绝不崩。
  */
 object ShizukuHelper {
 
@@ -38,7 +39,6 @@ object ShizukuHelper {
         }
     }
 
-    /** 请求授权；返回 false 表示 Shizuku 没在跑，谈授权没意义 */
     fun request(): Boolean {
         if (!running()) return false
         if (granted()) return true
@@ -50,9 +50,8 @@ object ShizukuHelper {
         }
     }
 
-    /** 反射调 Shizuku.newProcess：它标了库内可见，直接写编译不过（run 58 的错），运行期仍是 public */
-    fun rebootRecovery(): Boolean {
-        if (!granted()) return false
+    /** 反射调 Shizuku.newProcess：它标了库内可见，直接写编译不过，运行期仍是 public */
+    private fun newProcess(command: Array<String>): Process? {
         return try {
             val method = Shizuku::class.java.getMethod(
                 "newProcess",
@@ -60,15 +59,37 @@ object ShizukuHelper {
                 Array<String>::class.java,
                 String::class.java,
             )
-            val process = method.invoke(null, arrayOf("reboot", "recovery"), null, null) as? Process
-            if (process == null) {
-                false
-            } else {
-                process.waitFor()
-                true
-            }
+            method.invoke(null, command, null, null) as? Process
+        } catch (e: Throwable) {
+            null
+        }
+    }
+
+    fun rebootRecovery(): Boolean {
+        if (!granted()) return false
+        val process = newProcess(arrayOf("reboot", "recovery")) ?: return false
+        return try {
+            process.waitFor()
+            true
         } catch (e: Throwable) {
             false
+        }
+    }
+
+    /** 跑一条 shell 命令并返回输出（dumpsys 这类）；未授权返回 null */
+    fun exec(shell: String): String? {
+        if (!granted()) return null
+        val process = newProcess(arrayOf("sh", "-c", shell)) ?: return null
+        return try {
+            val out = StringBuilder()
+            BufferedReader(process.inputStream.reader()).useLines { lines ->
+                lines.forEach { out.appendLine(it) }
+                // 拿不到时至少等进程结束
+            }
+            process.waitFor()
+            out.toString()
+        } catch (e: Throwable) {
+            null
         }
     }
 
