@@ -13,8 +13,8 @@ android {
         applicationId = "com.yokitu.yokapkos"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.6.1"
+        versionCode = 9
+        versionName = "0.7.0"
         val buildTag = (project.findProperty("buildTag") as String?) ?: "local"
         buildConfigField("String", "BUILD_TAG", "\"$buildTag\"")
         vectorDrawables { useSupportLibrary = true }
@@ -87,6 +87,10 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+
+    // Shizuku：检测、授权、以 shell 身份执行 reboot recovery
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
