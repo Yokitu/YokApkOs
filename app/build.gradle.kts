@@ -13,8 +13,8 @@ android {
         applicationId = "com.yokitu.yokapkos"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.6.0"
+        versionCode = 8
+        versionName = "0.6.1"
         val buildTag = (project.findProperty("buildTag") as String?) ?: "local"
         buildConfigField("String", "BUILD_TAG", "\"$buildTag\"")
         vectorDrawables { useSupportLibrary = true }
