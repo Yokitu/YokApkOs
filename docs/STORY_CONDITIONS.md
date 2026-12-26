@@ -142,6 +142,6 @@
 
 ## 校验要点
 
-- `minAffinity` 或 `maxAffinity` 在 -1000~1000，`minMood` 或 `maxMood` 在 -100~100，且 min 不能大于 max。
+- `minAffinity` 或 `maxAffinity` 在 -1000到1000，`minMood` 或 `maxMood` 在 -100到100，且 min 不能大于 max。
 - 条件取的是**当前**值；同一节点里先加好感再出选项，看到的是加完之后的值。
 - 一个节点同一时刻只显示一组台词，已吐出来的不会因为好感度变化被收回。
