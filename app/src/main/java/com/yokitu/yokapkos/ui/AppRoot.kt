@@ -7,6 +7,8 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.SystemClock
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -23,13 +25,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,15 +66,23 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yokitu.yokapkos.AppViewModel
+import com.yokitu.yokapkos.BuildConfig
 import com.yokitu.yokapkos.R
+import com.yokitu.yokapkos.data.ShizukuGate
+import com.yokitu.yokapkos.data.ShizukuHelper
 import com.yokitu.yokapkos.ui.about.AboutScreen
 import com.yokitu.yokapkos.ui.home.ChatScreen
 import com.yokitu.yokapkos.ui.onboarding.OnboardingScreen
+import com.yokitu.yokapkos.ui.recovery.RecoveryScreen
+import com.yokitu.yokapkos.ui.settings.RecoverySettingsScreen
 import com.yokitu.yokapkos.ui.settings.SettingsScreen
 import com.yokitu.yokapkos.ui.theme.YokTheme
 import com.yokitu.yokapkos.ui.theme.hexToColor
 import com.yokitu.yokapkos.ui.yocitu.YocituScreen
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -81,16 +92,27 @@ private enum class AppTab(val label: String, val icon: ImageVector, val help: St
     Home("主页", Icons.Filled.Home, "聊天页：点下方按钮推进剧情；轻点自己发的消息可以确认撤回；点上方「🍬」可以吃掉或还给他。电视上用方向键移动、确认键选择，左侧可以点章节。"),
     Yocitu("角色", Icons.Filled.Person, "角色页：看当前角色的设定和配色，可以在这里换角色、改颜色。"),
     Settings("设置", Icons.Filled.Settings, "设置页：角色管理、AI 对话、剧情同步（manifest 地址）、外观、数据备份、系统开关。"),
+    Recovery("恢复", Icons.Filled.Build, "恢复页：管理是否允许角色使用 Shizuku，也能直接看看 YokituOS Recovery 长什么样。晃动手机也能回到这里。"),
     About("关于", Icons.Filled.Info, "关于页：看版本号和构建号，装完可以对照一下是不是新版。"),
 }
 
 private const val UPDATE_NOTES =
     "这次更新：\n" +
-        "· 电视、横屏、手机都支持：大屏走侧边导航 + 章节面板，遥控器方向键就能操作\n" +
-        "· 读过的章节锁住，「不能反复玩」，也就刷不了好感；想重来去设置里重置进度\n" +
-        "· 章节读完自动接下一章，全部读完留「敬请期待」\n" +
-        "· 多角色、奖励、时令剧本、条件剧本、非剧本短语\n\n" +
+        "· 去掉了顶部那条状态横条，界面干净了一点\n" +
+        "· 新增「恢复」页：允许角色使用 Shizuku（默认关）、心情降到 -15 时角色会提这件事\n" +
+        "· 真的重启前要你二次确认：本机 Recovery（带完整警告，10 秒后才能点）或 YokituOS Recovery\n" +
+        "· YokituOS Recovery：Zecto ot / Zecto et / Mir ulo / Ree oruct nor YokituOS，手机上下滑、电视方向键\n" +
+        "· 电视、横屏、手机都支持：大屏走侧边导航 + 章节面板\n" +
+        "· 读过的章节锁住、「不能反复玩」，也就刷不了好感；想重来去设置里重置进度\n\n" +
         "十章都读完了，后面的世界还在搭。谢谢你把这段路走完。"
+
+/** 本机 Recovery 的警告：用户给的原文，一字未改 */
+private const val NATIVE_RECOVERY_WARNING =
+    "最后警告\n\n" +
+        "如果操作不当，有可能会对本机造成破坏。\n\n" +
+        "在类原生安卓Recovery中，手机重启完成后，按音量键切换到“Power off”，再按电源键确认，即可重启退出Recovery。\n\n" +
+        "你的部分应用，如Shizuku，重启玩要重新激活。\n\n" +
+        "如果你不确定接下来会发生什么，请点击“回到上一屏”，选择“启动YokituOS Recovery”，重启后，上下滑动或按遥控器上下键，选择“Ree oruct nor YokituOS”即可恢复。"
 
 @Composable
 fun AppRoot(vm: AppViewModel) {
@@ -117,10 +139,7 @@ fun AppRoot(vm: AppViewModel) {
             when {
                 vm.loading -> LoadingScreen()
                 !vm.settings.onboarded -> OnboardingScreen(vm, snackbarHostState)
-                else -> Box(modifier = Modifier.fillMaxSize()) {
-                    MainShell(vm, snackbarHostState)
-                    if (vm.reboot) RebootSequence(onDone = { vm.dismissReboot() })
-                }
+                else -> AppContent(vm, snackbarHostState)
             }
         }
     }
@@ -133,54 +152,159 @@ private fun LoadingScreen() {
     }
 }
 
+private fun backupStamp(): String =
+    SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+
 @Composable
-private fun StatusStrip(isTv: Boolean, wide: Boolean) {
-    var clock by remember { mutableStateOf(nowText()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(20_000)
-            clock = nowText()
+private fun AppContent(vm: AppViewModel, snackbarHostState: SnackbarHostState) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val configuration = LocalConfiguration.current
+    val isTv = (configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
+
+    var recovery by remember { mutableStateOf(false) }
+    var askShizuku by remember { mutableStateOf(false) }
+    var nativeWarn by remember { mutableStateOf(false) }
+    var armed by remember { mutableStateOf(true) }
+    var countdown by remember { mutableIntStateOf(10) }
+
+    // 心情掉到 -15 以下：只有在「允许角色使用 Shizuku」开着时，角色才会提这件事
+    LaunchedEffect(vm.mood) {
+        if (vm.mood <= -15 && armed && ShizukuGate.allowed(context)) {
+            askShizuku = true
+            armed = false
+        }
+        if (vm.mood > -15) armed = true
+    }
+
+    // 「重启手机」必须等 10 秒才能点
+    LaunchedEffect(nativeWarn) {
+        if (nativeWarn) {
+            countdown = 10
+            while (countdown > 0) {
+                delay(1000)
+                countdown -= 1
+            }
         }
     }
-    Column {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "YokituOS",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            if (wide) {
-                Text(
-                    text = if (isTv) "   TV" else "   大屏",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline,
-                )
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            val text = vm.exportBackup()
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out -> out.write(text.toByteArray()) }
+                            ?: error("open failed")
+                    }.isSuccess
+                }
+                vm.notify(if (ok) "备份已保存" else "备份保存失败，换个位置再试")
             }
-            Spacer(modifier = Modifier.weight(1f))
-            if (isTv) {
-                Text(
-                    text = "方向键移动 · 确认键选择   ",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val text = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+                    }.getOrNull()
+                }
+                when {
+                    text == null -> vm.notify("读不到这个文件")
+                    !vm.importBackup(text) -> vm.notify("这不是 YokituOS 的备份文件")
+                    else -> vm.notify("已从备份恢复")
+                }
             }
-            Text(
-                text = clock + "  ▪ ▪ ▪",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        MainShell(vm, snackbarHostState, onOpenRecovery = { recovery = true })
+        if (vm.reboot) RebootSequence(onDone = { vm.dismissReboot() })
+
+        if (recovery) {
+            RecoveryScreen(
+                isTv = isTv,
+                version = "YokituOS " + BuildConfig.VERSION_NAME,
+                onExport = { exportLauncher.launch("backup_" + backupStamp() + ".ykos") },
+                onImport = { importLauncher.launch(arrayOf("*/*")) },
+                onFactoryReset = {
+                    recovery = false
+                    vm.clearChat()
+                    vm.resetProgress()
+                    vm.replayOnboarding()
+                    vm.notify("恢复出厂设置完成，可以从头来了")
+                },
+                onReboot = {
+                    recovery = false
+                    vm.notify("已重启回 YokituOS")
+                },
             )
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+
+    if (askShizuku) {
+        AlertDialog(
+            onDismissRequest = { askShizuku = false },
+            title = { Text(vm.settings.displayName + " 想动一下系统") },
+            text = {
+                Text(
+                    "……本枟现在心情不太好。能把 Shizuku 借我用一下吗？\n\n" +
+                        "我想重启到 Recovery。你放心，不撞不碰的东西我不会去动；你要是不想，现在就拒我也行。",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    askShizuku = false
+                    nativeWarn = true
+                }) { Text("本机启动 Recovery") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    askShizuku = false
+                    recovery = true
+                }) { Text("启动 YokituOS Recovery") }
+            },
+        )
+    }
+
+    if (nativeWarn) {
+        AlertDialog(
+            onDismissRequest = { nativeWarn = false },
+            title = { Text("最后警告") },
+            text = { Text(NATIVE_RECOVERY_WARNING) },
+            confirmButton = {
+                TextButton(
+                    enabled = countdown == 0,
+                    onClick = {
+                        nativeWarn = false
+                        if (ShizukuHelper.rebootRecovery()) {
+                            vm.notify("已交给 Shizuku，马上重启到 Recovery")
+                        } else {
+                            vm.notify("Shizuku 没授权，改用 YokituOS Recovery")
+                            recovery = true
+                        }
+                    },
+                ) { Text(if (countdown > 0) "重启手机（" + countdown + "s）" else "重启手机") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    nativeWarn = false
+                    recovery = true
+                }) { Text("回到上一屏") }
+            },
+        )
     }
 }
 
-private fun nowText(): String = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date())
-
 @Composable
-private fun MainShell(vm: AppViewModel, snackbarHostState: SnackbarHostState) {
+private fun MainShell(vm: AppViewModel, snackbarHostState: SnackbarHostState, onOpenRecovery: () -> Unit) {
     var tab by remember { mutableStateOf(AppTab.Home) }
     var showHelp by remember { mutableStateOf(false) }
 
@@ -194,7 +318,6 @@ private fun MainShell(vm: AppViewModel, snackbarHostState: SnackbarHostState) {
         val wide = isTv || maxWidth >= 600.dp
 
         Scaffold(
-            topBar = { StatusStrip(isTv = isTv, wide = wide) },
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
                 if (!wide) {
@@ -233,7 +356,12 @@ private fun MainShell(vm: AppViewModel, snackbarHostState: SnackbarHostState) {
                         AppTab.Yocitu -> Box(modifier = Modifier.fillMaxSize()) {
                             YocituScreen(vm, onOpenSettings = { tab = AppTab.Settings })
                         }
+
                         AppTab.Settings -> Box(modifier = Modifier.fillMaxSize()) { SettingsScreen(vm) }
+                        AppTab.Recovery -> Box(modifier = Modifier.fillMaxSize()) {
+                            RecoverySettingsScreen(vm, onOpenRecovery = onOpenRecovery)
+                        }
+
                         AppTab.About -> Box(modifier = Modifier.fillMaxSize()) { AboutScreen() }
                     }
                 }
