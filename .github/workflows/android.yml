@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   build:
@@ -53,7 +54,17 @@ jobs:
         run: |
           TAG="b${{ github.run_number }}-$(git rev-parse --short HEAD)"
           echo "BUILD_TAG=$TAG" >> "$GITHUB_ENV"
-          gradle :app:assembleRelease -PbuildTag="$TAG" --no-daemon --stacktrace
+          set -o pipefail
+          gradle :app:assembleRelease -PbuildTag="$TAG" --no-daemon --stacktrace 2>&1 | tee build.log
+
+      # 构建挂了就把尾巴贴到 issue 里，方便看真正的错误
+      - name: Dump failure log
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -f build.log ]; then tail -n 400 build.log > tail.log; else echo "no build.log" > tail.log; fi
+          gh issue create --title "CI 失败日志 ${{ github.run_number }}" --body-file tail.log || true
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -83,9 +94,9 @@ jobs:
           body: |
             由 GitHub Actions 自动构建，release 包 + 固定签名，可直接覆盖安装。
 
-            - 版本：0.3.0 · 构建 ${{ env.BUILD_TAG }}
+            - 版本：0.7.0 · 构建 ${{ env.BUILD_TAG }}
             - 提交：${{ github.sha }}
-            - `YokituOS-0.3.0-${{ env.BUILD_TAG }}.apk` 是本次构建；`YokituOS-latest.apk` 是稳定文件名，内容同步更新
+            - `YokituOS-0.7.0-${{ env.BUILD_TAG }}.apk` 是本次构建；`YokituOS-latest.apk` 是稳定文件名，内容同步更新
             - 装好后去「关于」页看「构建」后面的字，对得上就是新版
           files: |
             YokituOS-*.apk
@@ -97,13 +108,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.BUILD_TAG }}
-          name: YokituOS 0.3.0 · ${{ env.BUILD_TAG }}
+          name: YokituOS 0.7.0 · ${{ env.BUILD_TAG }}
           body: |
             这一次构建的独立安装包，release + 固定签名，可直接覆盖安装。
 
-            - 版本：0.3.0 · 构建 ${{ env.BUILD_TAG }}
+            - 版本：0.7.0 · 构建 ${{ env.BUILD_TAG }}
             - 提交：${{ github.sha }}
-            - 下载：`YokituOS-0.3.0-${{ env.BUILD_TAG }}.apk`
+            - 下载：`YokituOS-0.7.0-${{ env.BUILD_TAG }}.apk`
             - 装好后去「关于」页看「构建」后面的字，和这里的构建号一致就是新版
           files: YokituOS-*.apk
           prerelease: true
