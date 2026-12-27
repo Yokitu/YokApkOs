@@ -58,9 +58,14 @@ import kotlinx.coroutines.withContext
 /**
  * 应用抽屉：按首字分组、可搜名字或包名。
  * 手机点一下就开、长按出菜单；电视方向键选、按菜单键出整页菜单。
+ * 传了 onAdd 就是「往主页加东西」模式：点一下加进网格，长按能选放进 Dock 或新建文件夹。
  */
 @Composable
-fun AppDrawer(onClose: () -> Unit) {
+fun AppDrawer(
+    onClose: () -> Unit,
+    iconPack: String = "",
+    onAdd: ((AppEntry, String) -> Unit)? = null,
+) {
     val context = LocalContext.current
     var all by remember { mutableStateOf(AppIndex.cached().orEmpty()) }
     var loading by remember { mutableStateOf(all.isEmpty()) }
@@ -73,9 +78,11 @@ fun AppDrawer(onClose: () -> Unit) {
         ActivityResultContracts.StartActivityForResult(),
     ) { reload++ }
 
-    LaunchedEffect(reload) {
+    LaunchedEffect(reload, iconPack) {
         loading = true
-        all = withContext(Dispatchers.IO) { AppIndex.load(context, force = reload > 0) }
+        all = withContext(Dispatchers.IO) {
+            AppIndex.load(context, iconPack = iconPack, force = reload > 0)
+        }
         loading = false
     }
 
@@ -89,6 +96,10 @@ fun AppDrawer(onClose: () -> Unit) {
     val groups = remember(shown) { AppIndex.group(shown) }
 
     fun launch(entry: AppEntry) {
+        if (onAdd != null) {
+            onAdd(entry, "grid")
+            return
+        }
         LauncherStore.bump(context, entry.packageName)
         if (AppIndex.open(context, entry.packageName)) {
             onClose()
@@ -104,7 +115,7 @@ fun AppDrawer(onClose: () -> Unit) {
         Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Spacer(modifier = Modifier.height(28.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("全部应用", style = MaterialTheme.typography.titleLarge)
+                Text(if (onAdd != null) "加到主页" else "全部应用", style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = if (loading) "读着…" else shown.size.toString() + " 个",
@@ -113,6 +124,14 @@ fun AppDrawer(onClose: () -> Unit) {
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 TextButton(onClick = onClose) { Text("关掉") }
+            }
+
+            if (onAdd != null) {
+                Text(
+                    text = "点一下加进网格；长按可以放进 Dock 或新建文件夹。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             OutlinedTextField(
@@ -176,18 +195,26 @@ fun AppDrawer(onClose: () -> Unit) {
     }
 
     picked?.let { entry ->
+        val items = mutableListOf<Pair<String, () -> Unit>>()
+        if (onAdd == null) {
+            items += "打开" to { launch(entry) }
+        } else {
+            items += "加进网格" to { onAdd(entry, "grid") }
+            items += "放进 Dock" to { onAdd(entry, "dock") }
+            items += "新建文件夹并放入" to { onAdd(entry, "folder") }
+        }
+        items += "应用信息" to {
+            runCatching { context.startActivity(AppIndex.detailsIntent(entry.packageName)) }
+        }
+        items += "卸载" to {
+            runCatching { uninstaller.launch(AppIndex.uninstallIntent(entry.packageName)) }
+        }
+        if (onAdd == null) {
+            items += "从常用里去掉" to { LauncherStore.forget(context, entry.packageName) }
+        }
         TvMenuDialog(
             title = entry.label,
-            items = listOf(
-                "打开" to { launch(entry) },
-                "应用信息" to {
-                    runCatching { context.startActivity(AppIndex.detailsIntent(entry.packageName)) }
-                },
-                "卸载" to {
-                    runCatching { uninstaller.launch(AppIndex.uninstallIntent(entry.packageName)) }
-                },
-                "从常用里去掉" to { LauncherStore.forget(context, entry.packageName) },
-            ),
+            items = items,
             onDismiss = { picked = null },
         )
     }
@@ -237,49 +264,19 @@ fun AppIcon(icon: ImageBitmap?, label: String, size: Dp = 44.dp) {
     }
 }
 
-/** 主页那一排常用应用；一个都没有时就只剩「全部应用」 */
+/** Dock 里的一格 */
 @Composable
-fun FavoritesRow(
-    favorites: List<AppEntry>,
-    onOpen: (AppEntry) -> Unit,
-    onAll: () -> Unit,
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+fun DockIcon(entry: AppEntry, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        color = Color.Transparent,
+        shape = RoundedCornerShape(14.dp),
     ) {
-        favorites.forEach { entry ->
-            Surface(
-                onClick = { onOpen(entry) },
-                color = Color.Transparent,
-                shape = RoundedCornerShape(14.dp),
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(6.dp).width(52.dp),
-                ) {
-                    AppIcon(entry.icon, entry.label, size = 38.dp)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = entry.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        }
-        Surface(
-            onClick = onAll,
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = MaterialTheme.shapes.medium,
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(4.dp).width(46.dp),
         ) {
-            Text(
-                text = "全部应用",
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            )
+            AppIcon(entry.icon, entry.label, size = 34.dp)
         }
     }
 }
