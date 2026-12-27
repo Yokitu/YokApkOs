@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
 import android.os.BatteryManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -19,11 +20,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -40,10 +39,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yokitu.yokapkos.AppViewModel
+import com.yokitu.yokapkos.data.AppEntry
+import com.yokitu.yokapkos.data.AppIndex
 import com.yokitu.yokapkos.data.GlanceStore
+import com.yokitu.yokapkos.data.LauncherStore
 import com.yokitu.yokapkos.ui.components.TvMenuDialog
 import com.yokitu.yokapkos.ui.components.menuKey
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -63,6 +67,9 @@ fun TiyoriumScreen(
     var charging by remember { mutableStateOf(false) }
     var music by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var drawer by remember { mutableStateOf(false) }
+    var favorites by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
+    var favTick by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -76,6 +83,15 @@ fun TiyoriumScreen(
             val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             music = audio?.isMusicActive == true
             delay(3000)
+        }
+    }
+
+    // 常用应用：点开过的排前面，最多四个
+    LaunchedEffect(favTick) {
+        favorites = withContext(Dispatchers.IO) {
+            val all = AppIndex.load(context)
+            val byId = all.associateBy { it.packageName }
+            LauncherStore.top(context, 4).mapNotNull { byId[it] }
         }
     }
 
@@ -93,6 +109,8 @@ fun TiyoriumScreen(
         context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
+
+    BackHandler(enabled = drawer) { drawer = false }
 
     val hour = SimpleDateFormat("H", Locale.getDefault()).format(now).toIntOrNull() ?: 12
     val clock = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
@@ -167,6 +185,18 @@ fun TiyoriumScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
+            FavoritesRow(
+                favorites = favorites,
+                onOpen = { entry ->
+                    LauncherStore.bump(context, entry.packageName)
+                    AppIndex.open(context, entry.packageName)
+                    favTick++
+                },
+                onAll = { drawer = true },
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TiyoriumAction("YokituOS") { onOpenYokituOS() }
                 TiyoriumAction("任务") { onOpenTasks() }
@@ -181,12 +211,20 @@ fun TiyoriumScreen(
                 textAlign = TextAlign.Center,
             )
         }
+
+        if (drawer) {
+            AppDrawer(onClose = {
+                drawer = false
+                favTick++
+            })
+        }
     }
 
     if (menu) {
         TvMenuDialog(
             title = "Tiyorium",
             items = listOf(
+                "全部应用" to { drawer = true },
                 "启动器设置（密码 / 一目了然）" to { onOpenLauncherSettings() },
                 "进 YokituOS" to { onOpenYokituOS() },
                 "任务管理器" to { onOpenTasks() },
