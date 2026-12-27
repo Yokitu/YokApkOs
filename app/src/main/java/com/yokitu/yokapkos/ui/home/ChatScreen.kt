@@ -55,7 +55,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -102,9 +101,7 @@ fun ChatScreen(vm: AppViewModel, wide: Boolean = false) {
         }
     }
 
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val canvasColor = if (dark) Color(0xFF1A1A1A) else Color(0xFFF3F3F3)
-    val pillBorder = if (dark) Color(0xFF3C3C3C) else Color(0xFFDCDCDC)
+    val pillBorder = MaterialTheme.colorScheme.outlineVariant
 
     Row(modifier = Modifier.fillMaxSize().imePadding()) {
         if (wide) {
@@ -126,40 +123,34 @@ fun ChatScreen(vm: AppViewModel, wide: Boolean = false) {
                 StatRow(vm = vm, border = pillBorder, onCandy = { askCandy = true })
                 Spacer(modifier = Modifier.height(16.dp))
 
-                Surface(
-                    color = canvasColor,
-                    shape = RoundedCornerShape(26.dp),
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        if (vm.messages.isEmpty()) {
-                            EmptyChat(vm)
-                        } else {
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .widthIn(max = if (wide) 900.dp else 10_000.dp),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                items(items = vm.messages, key = { it.id }) { message ->
-                                    MessageItem(
-                                        message = message,
-                                        personaName = vm.personaName,
-                                        animate = message.id == vm.typingId,
-                                        wide = wide,
-                                        onTypingDone = { vm.finishTyping(message.id) },
-                                        onUndo = { pendingUndo = message },
-                                    )
-                                }
+                Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                    if (vm.messages.isEmpty()) {
+                        EmptyChat(vm)
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .widthIn(max = if (wide) 900.dp else 10_000.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(items = vm.messages, key = { it.id }) { message ->
+                                MessageItem(
+                                    message = message,
+                                    personaName = vm.personaName,
+                                    animate = message.id == vm.typingId,
+                                    wide = wide,
+                                    onTypingDone = { vm.finishTyping(message.id) },
+                                    onUndo = { pendingUndo = message },
+                                )
                             }
                         }
+                    }
 
-                        Column(modifier = Modifier.align(Alignment.TopCenter)) {
-                            PingBubble(ping = ping)
-                            PhraseBubble(ping = phrase)
-                        }
+                    Column(modifier = Modifier.align(Alignment.TopCenter)) {
+                        PingBubble(ping = ping)
+                        PhraseBubble(ping = phrase)
                     }
                 }
 
