@@ -79,6 +79,7 @@ fun AppShell(
     title: String,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
+    showHeader: Boolean = true,
     body: @Composable ColumnScope.() -> Unit,
 ) {
     val themeMode = vm.settings.themeMode
@@ -175,7 +176,7 @@ fun AppShell(
                 CompositionLocalProvider(LocalOpenRecovery provides { recovery = true }) {
                     Scaffold(
                         topBar = {
-                            Row(
+                            if (showHeader) Row(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
