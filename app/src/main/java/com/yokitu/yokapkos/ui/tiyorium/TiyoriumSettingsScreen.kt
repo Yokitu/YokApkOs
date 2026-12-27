@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +25,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,10 +41,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.yokitu.yokapkos.AppViewModel
 import com.yokitu.yokapkos.data.GlanceStore
+import com.yokitu.yokapkos.data.HomeLayoutStore
+import com.yokitu.yokapkos.data.IconPack
 import com.yokitu.yokapkos.data.LockStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** 启动器设置：密码样式 + 一目了然文案 */
+/** 启动器设置：密码样式 + 主页（行列 / 图标包 / 清空） + 一目了然文案 */
 @Composable
 fun TiyoriumSettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -54,6 +60,13 @@ fun TiyoriumSettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
     var picked by remember { mutableStateOf(listOf<Int>()) }
     var glance by remember { mutableStateOf(GlanceStore.load(context)) }
     var msg by remember { mutableStateOf<String?>(null) }
+    var layout by remember { mutableStateOf(HomeLayoutStore.load(context)) }
+    var packs by remember { mutableStateOf<List<IconPack.Pack>>(emptyList()) }
+    var confirmClear by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        packs = withContext(Dispatchers.IO) { IconPack.installed(context) }
+    }
 
     fun commitLock() {
         when (style) {
@@ -200,6 +213,89 @@ fun TiyoriumSettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
 
+        Text("主页", style = MaterialTheme.typography.titleMedium)
+        Text(
+            text = "回主页点右上「编辑」（电视按菜单键选编辑主页）进编辑模式，可以加应用、建文件夹、摆 Dock、放小部件。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Text("列数", style = MaterialTheme.typography.labelLarge)
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (n in 3..6) {
+                FilterChip(
+                    selected = layout.columns == n,
+                    onClick = {
+                        layout = layout.copy(columns = n)
+                        HomeLayoutStore.save(context, layout)
+                    },
+                    label = { Text(n.toString()) },
+                )
+            }
+        }
+
+        Text("行数（每页最多摆 行×列 个）", style = MaterialTheme.typography.labelLarge)
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (n in 3..6) {
+                FilterChip(
+                    selected = layout.rows == n,
+                    onClick = {
+                        layout = layout.copy(rows = n)
+                        HomeLayoutStore.save(context, layout)
+                    },
+                    label = { Text(n.toString()) },
+                )
+            }
+        }
+
+        Text("图标包", style = MaterialTheme.typography.labelLarge)
+        Text(
+            text = if (packs.isEmpty()) "本机没装图标包；装一个 ADW / Nova 主题就能在这儿选。"
+            else "选了之后主页、抽屉都换它的图标，认不出来的应用还是用原图标。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterChip(
+                selected = layout.iconPack.isEmpty(),
+                onClick = {
+                    layout = layout.copy(iconPack = "")
+                    HomeLayoutStore.save(context, layout)
+                },
+                label = { Text("系统图标") },
+            )
+            packs.forEach { pack ->
+                FilterChip(
+                    selected = layout.iconPack == pack.pkg,
+                    onClick = {
+                        layout = layout.copy(iconPack = pack.pkg)
+                        HomeLayoutStore.save(context, layout)
+                    },
+                    label = { Text(pack.label) },
+                )
+            }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { confirmClear = true }) { Text("清空主页布局") }
+            Text(
+                text = "改动会即时保存",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+            )
+        }
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+
         Text("「一目了然」文案", style = MaterialTheme.typography.titleMedium)
         Text(
             text = "早上 5~8 / 中午 9~12 / 下午 13~17 / 晚上 18~22 / 半夜 23~4；未开锁是锁屏上的字样。",
@@ -232,6 +328,23 @@ fun TiyoriumSettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
             Text(msg.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         }
         Spacer(modifier = Modifier.height(24.dp))
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("清空主页？") },
+            text = { Text("网格、Dock、文件夹都会清掉，小部件也会从主页移走。应用本身不动。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    HomeLayoutStore.clear(context)
+                    layout = HomeLayoutStore.load(context)
+                    confirmClear = false
+                    msg = "主页已清空"
+                }) { Text("清空") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("算了") } },
+        )
     }
 }
 
