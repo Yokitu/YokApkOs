@@ -12,6 +12,8 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -23,15 +25,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,10 +49,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.yokitu.yokapkos.AppViewModel
 import com.yokitu.yokapkos.data.AppEntry
 import com.yokitu.yokapkos.data.AppIndex
@@ -66,7 +81,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Tiyorium 启动器：不要密码，看一眼就知道现在几点、角色在想什么 */
+/**
+ * Tiyorium 启动器：壁纸直接透出来，图标浮在上面。
+ * 上面一条「一目了然」轮流显示日期、角色的话、音乐、低电量，下面的小圆点就表示换到第几条。
+ */
 @Composable
 fun TiyoriumScreen(
     vm: AppViewModel,
@@ -83,6 +101,7 @@ fun TiyoriumScreen(
     var charging by remember { mutableStateOf(false) }
     var music by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var powerMenu by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf(false) }
     var drawer by remember { mutableStateOf(false) }
     var openFolder by remember { mutableStateOf<HomeFolder?>(null) }
@@ -92,6 +111,9 @@ fun TiyoriumScreen(
     var widgetList by remember { mutableStateOf<List<AppWidgetProviderInfo>>(emptyList()) }
     var pendingWidget by remember { mutableIntStateOf(-1) }
     var tick by remember { mutableIntStateOf(0) }
+    var cardIndex by remember { mutableIntStateOf(0) }
+
+    val wallpaper = remember { loadWallpaper(context) }
 
     fun update(next: HomeLayout) {
         layout = next
@@ -177,164 +199,198 @@ fun TiyoriumScreen(
         }
     }
 
+    fun restartLauncher() {
+        (context as? Activity)?.recreate()
+    }
+
+    fun closeLauncher() {
+        Toast.makeText(
+            context,
+            "回系统桌面。要是 Tiyorium 是默认桌面，系统会再把它拉起来",
+            Toast.LENGTH_SHORT,
+        ).show()
+        (context as? Activity)?.finishAffinity()
+    }
+
     BackHandler(enabled = drawer || openFolder != null) {
         if (drawer) drawer = false else openFolder = null
     }
 
     val hour = SimpleDateFormat("H", Locale.getDefault()).format(now).toIntOrNull() ?: 12
     val clock = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
-    val day = SimpleDateFormat("M月d日 EEEE", Locale.getDefault()).format(now)
+    val dayText = SimpleDateFormat("M月d日", Locale.getDefault()).format(now)
+    val weekText = SimpleDateFormat("EEEE", Locale.getDefault()).format(now)
+
+    val cards = buildList {
+        add(
+            GlanceCard(
+                kicker = weekText,
+                title = dayText,
+                subtitle = clock,
+                big = true,
+            ),
+        )
+        add(
+            GlanceCard(
+                kicker = "一目了然",
+                title = vm.settings.displayName,
+                subtitle = GlanceStore.forHour(glance, hour),
+            ),
+        )
+        if (music) {
+            add(GlanceCard(kicker = "现在在放", title = "正在放音乐", subtitle = "♪ 声音从别处飘过来"))
+        }
+        if (battery <= 15 && !charging) {
+            add(GlanceCard(kicker = "电量低", title = battery.toString() + "%", subtitle = "找个地方充一会儿吧"))
+        }
+    }
+
+    LaunchedEffect(cards.size) {
+        cardIndex = 0
+        while (cards.size > 1) {
+            delay(6000)
+            cardIndex = (cardIndex + 1) % cards.size
+        }
+    }
+
+    val card = cards.getOrNull(cardIndex % cards.size) ?: cards.first()
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .menuKey { menu = true }
-            .pointerInput(Unit) { detectTapGestures(onLongPress = { menu = true }) },
+            .menuKey { menu = true },
     ) {
-        Column(
+        // 壁纸：读到了就铺满，读不到退回主题底色
+        if (wallpaper != null) {
+            Image(
+                bitmap = wallpaper,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                MaterialTheme.colorScheme.background,
+                            ),
+                        ),
+                    ),
+            )
+        }
+        // 上下压一点黑，白字才看得清
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 24.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column {
-                    Text(
-                        text = clock,
-                        style = MaterialTheme.typography.displayMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Text(
-                        text = day,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                TextButton(onClick = { edit = !edit }) {
-                    Text(if (edit) "完成" else "编辑")
-                }
-            }
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.52f),
+                        0.32f to Color.Black.copy(alpha = 0.08f),
+                        1f to Color.Black.copy(alpha = 0.55f),
+                    ),
+                ),
+        )
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
-                        )
-                        Spacer(modifier = Modifier.size(6.dp))
-                        Text("一目了然", style = MaterialTheme.typography.labelMedium)
-                    }
-                    Text(
-                        text = GlanceStore.forHour(glance, hour),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        text = vm.settings.displayName + " 在这里，好感 " + vm.affinity + " · 心情 " + vm.mood,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (battery <= 15 && !charging) {
-                        Text(
-                            text = "电量只剩 " + battery + "%，找个地方充一会儿吧",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    if (music) {
-                        Text(
-                            text = "♪ 正在放音乐",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-            }
-
-            if (edit) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    TextButton(onClick = { drawer = true }) { Text("添加应用") }
-                    TextButton(onClick = {
-                        update(HomeLayoutStore.newFolder(layout, "文件夹 " + (layout.folders.size + 1), null))
-                    }) { Text("新建文件夹") }
-                    TextButton(onClick = {
-                        widgetList = WidgetBridge.providers(context)
-                        pickWidget = true
-                    }) { Text("添加小部件") }
-                    TextButton(onClick = { edit = false }) { Text("完成") }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+            GlanceHeader(
+                card = card,
+                dots = cards.size,
+                active = cardIndex % cards.size,
+                onTap = onOpenYokituOS,
+                onLongPress = { menu = true },
+            )
 
             if (layout.widgets.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     layout.widgets.forEach { id ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            WidgetBridge.HostedWidget(
-                                id = id,
+                            Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(130.dp),
-                            )
+                                    .clip(RoundedCornerShape(20.dp)),
+                            ) {
+                                WidgetBridge.HostedWidget(
+                                    id = id,
+                                    modifier = Modifier.fillMaxWidth().height(120.dp),
+                                )
+                            }
                             if (edit) {
-                                TextButton(onClick = { removeWidget(id) }) { Text("✕") }
+                                TextButton(onClick = { removeWidget(id) }) {
+                                    Text("✕", color = Color.White)
+                                }
                             }
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(14.dp))
             }
 
-            HomeBoard(
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                HomeBoard(
+                    layout = layout,
+                    entries = entries,
+                    edit = edit,
+                    textColor = Color.White,
+                    onOpenApp = { openApp(it) },
+                    onOpenFolder = { folder -> openFolder = folder },
+                    onRemoveGrid = { item -> update(HomeLayoutStore.removeGridItem(layout, item)) },
+                    onMoveGrid = { from, to -> update(HomeLayoutStore.moveGrid(layout, from, to)) },
+                )
+            }
+
+            if (edit) {
+                EditBar(
+                    onAddApp = { drawer = true },
+                    onNewFolder = {
+                        update(
+                            HomeLayoutStore.newFolder(
+                                layout,
+                                "文件夹 " + (layout.folders.size + 1),
+                                null,
+                            ),
+                        )
+                    },
+                    onAddWidget = {
+                        widgetList = WidgetBridge.providers(context)
+                        pickWidget = true
+                    },
+                    onDone = { edit = false },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            DockBar(
                 layout = layout,
                 entries = entries,
                 edit = edit,
+                textColor = Color.White,
                 onOpenApp = { openApp(it) },
-                onOpenFolder = { folder -> openFolder = folder },
-                onRemoveGrid = { item -> update(HomeLayoutStore.removeGridItem(layout, item)) },
-                onMoveGrid = { from, to -> update(HomeLayoutStore.moveGrid(layout, from, to)) },
                 onRemoveDock = { pkg -> update(layout.copy(dock = layout.dock - pkg)) },
                 onMoveDock = { from, to -> update(HomeLayoutStore.moveDock(layout, from, to)) },
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TiyoriumAction("YokituOS") { onOpenYokituOS() }
-                TiyoriumAction("任务") { onOpenTasks() }
-                TiyoriumAction("设置") { onOpenLauncherSettings() }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-                text = "菜单键 / 长按打开菜单 · 电量 " + battery + "%" +
-                    if (charging) "（充电中）" else "",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.outline,
-                textAlign = TextAlign.Center,
-            )
+            Spacer(modifier = Modifier.height(18.dp).navigationBarsPadding())
         }
+
+        // 右下角圆形电源钮，点开电源菜单
+        PowerButton(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 20.dp, bottom = 118.dp),
+            onClick = { powerMenu = true },
+        )
 
         if (drawer) {
             AppDrawer(
@@ -378,8 +434,24 @@ fun TiyoriumScreen(
                 "启动器设置（密码 / 一目了然）" to { onOpenLauncherSettings() },
                 "进 YokituOS" to { onOpenYokituOS() },
                 "任务管理器" to { onOpenTasks() },
+                "电源菜单" to { powerMenu = true },
             ),
             onDismiss = { menu = false },
+        )
+    }
+
+    if (powerMenu) {
+        TvMenuDialog(
+            title = "电源菜单",
+            items = listOf(
+                "重启 Tiyorium" to { restartLauncher() },
+                "关掉 Tiyorium" to { closeLauncher() },
+                "进 YokituOS" to { onOpenYokituOS() },
+                "任务管理器" to { onOpenTasks() },
+                "启动器设置" to { onOpenLauncherSettings() },
+                "全部应用" to { drawer = true },
+            ),
+            onDismiss = { powerMenu = false },
         )
     }
 
@@ -445,17 +517,190 @@ fun TiyoriumScreen(
     }
 }
 
+/** 一条「一目了然」：小标题、主标题、副标题，下面一排小圆点 */
+private data class GlanceCard(
+    val kicker: String,
+    val title: String,
+    val subtitle: String,
+    val big: Boolean = false,
+)
+
 @Composable
-private fun TiyoriumAction(label: String, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = MaterialTheme.shapes.medium,
+private fun GlanceHeader(
+    card: GlanceCard,
+    dots: Int,
+    active: Int,
+    onTap: () -> Unit,
+    onLongPress: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 4.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .pointerInput(Unit) { detectTapGestures(onTap = { onTap() }, onLongPress = { onLongPress() }) }
+            .padding(vertical = 6.dp),
     ) {
         Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 11.dp),
+            text = card.kicker,
+            style = TextStyle(
+                fontSize = 11.sp,
+                color = Color.White.copy(alpha = 0.72f),
+                shadow = glanceShadow(),
+            ),
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = card.title,
+                style = TextStyle(
+                    fontSize = if (card.big) 25.sp else 22.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White,
+                    shadow = glanceShadow(),
+                ),
+            )
+            Spacer(modifier = Modifier.size(if (card.big) 10.dp else 8.dp))
+            Text(
+                text = card.subtitle,
+                style = TextStyle(
+                    fontSize = if (card.big) 17.sp else 13.sp,
+                    color = Color.White.copy(alpha = 0.85f),
+                    shadow = glanceShadow(),
+                    lineHeight = 17.sp,
+                ),
+                maxLines = 2,
+            )
+        }
+        if (dots > 1) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                repeat(dots) { i ->
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Color.White.copy(alpha = if (i == active) 0.95f else 0.32f),
+                            ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun glanceShadow() = Shadow(
+    color = Color.Black.copy(alpha = 0.6f),
+    offset = Offset(0f, 1.5f),
+    blurRadius = 7f,
+)
+
+/** 编辑模式下浮在 Dock 上面的那排按钮 */
+@Composable
+private fun EditBar(
+    onAddApp: () -> Unit,
+    onNewFolder: () -> Unit,
+    onAddWidget: () -> Unit,
+    onDone: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .padding(horizontal = 14.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color.Black.copy(alpha = 0.45f))
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        EditAction("添加应用", onAddApp)
+        EditAction("新建文件夹", onNewFolder)
+        EditAction("添加小部件", onAddWidget)
+        EditAction("完成", onDone)
+    }
+}
+
+@Composable
+private fun EditAction(label: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick) {
+        Text(label, style = TextStyle(fontSize = 13.sp, color = Color.White))
+    }
+}
+
+/** 右下角的电源圆钮：白圈 + 电源符号，下面一行小字 */
+@Composable
+private fun PowerButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(62.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.94f))
+                .pointerInput(Unit) { detectTapGestures(onTap = { onClick() }) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(modifier = Modifier.size(30.dp)) {
+                val stroke = 2.4.dp.toPx()
+                val inset = stroke
+                drawArc(
+                    color = Color(0xFF1B1B1B),
+                    startAngle = -60f,
+                    sweepAngle = 300f,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = Size(size.width - inset * 2, size.height - inset * 2),
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+                drawLine(
+                    color = Color(0xFF1B1B1B),
+                    start = Offset(size.width / 2f, 1.dp.toPx()),
+                    end = Offset(size.width / 2f, size.height * 0.46f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
+                )
+            }
+            // 右下角的小角标：四格点，表示「还有别的」
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(2.dp)
+                    .size(16.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(Color(0xFF2A2A2A)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(modifier = Modifier.size(9.dp)) {
+                    val d = 2.6.dp.toPx()
+                    val gap = 1.8.dp.toPx()
+                    for (row in 0..1) {
+                        for (col in 0..1) {
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.92f),
+                                radius = d / 2f,
+                                center = Offset(
+                                    if (col == 0) size.width / 2f - d / 2f - gap / 2f else size.width / 2f + d / 2f + gap / 2f,
+                                    if (row == 0) size.height / 2f - d / 2f - gap / 2f else size.height / 2f + d / 2f + gap / 2f,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "显示电源菜单",
+            style = TextStyle(
+                fontSize = 10.sp,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                shadow = glanceShadow(),
+            ),
         )
     }
 }
