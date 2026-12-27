@@ -1,0 +1,51 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="100dp"
+    android:height="100dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+
+    <!-- 外框：顶部横线 + 右侧竖线 -->
+    <path
+        android:pathData="M16,16 L84,16 L84,86"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="square"
+        android:strokeLineJoin="miter" />
+
+    <!-- 左角 -->
+    <path
+        android:pathData="M23,31 L29,23 L36,30"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="square"
+        android:strokeLineJoin="miter" />
+
+    <!-- 右角 -->
+    <path
+        android:pathData="M64,30 L71,23 L77,31"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="square"
+        android:strokeLineJoin="miter" />
+
+    <!-- 闭合圆拱门 -->
+    <path
+        android:pathData="M24,84 L24,56 A26,26 0 0,1 76,56 L76,84 L24,84 Z"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="square"
+        android:strokeLineJoin="miter" />
+
+    <!-- 内部波浪 -->
+    <path
+        android:pathData="M33,62 C39,55 45,55 50,61 C55,67 61,67 67,60"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="miter" />
+</vector>
