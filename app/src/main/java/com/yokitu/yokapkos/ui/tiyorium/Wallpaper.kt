@@ -4,6 +4,7 @@ import android.app.WallpaperManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.drawable.Drawable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlin.math.max
@@ -13,9 +14,12 @@ import kotlin.math.min
  * 把系统壁纸读成一张位图，给 Tiyorium 当背景。
  * 读不到（系统没给、没设壁纸、老 ROM 要权限）就返回 null，调用方退回主题底色。
  */
-fun loadWallpaper(context: Context): ImageBitmap? = runCatching {
-    val manager = WallpaperManager.getInstance(context.applicationContext)
-    val drawable = manager.peekDrawable() ?: manager.drawable
+fun loadWallpaper(context: Context): ImageBitmap? {
+    val drawable: Drawable = runCatching {
+        val manager = WallpaperManager.getInstance(context.applicationContext)
+        manager.peekDrawable() ?: manager.drawable
+    }.getOrNull() ?: return null
+
     val srcW = drawable.intrinsicWidth
     val srcH = drawable.intrinsicHeight
     if (srcW <= 0 || srcH <= 0) return null
@@ -25,9 +29,11 @@ fun loadWallpaper(context: Context): ImageBitmap? = runCatching {
     val w = max(1, (srcW * scale).toInt())
     val h = max(1, (srcH * scale).toInt())
 
-    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    drawable.setBounds(0, 0, w, h)
-    drawable.draw(canvas)
-    bitmap.asImageBitmap()
-}.getOrNull()
+    return runCatching {
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, w, h)
+        drawable.draw(canvas)
+        bitmap.asImageBitmap()
+    }.getOrNull()
+}
