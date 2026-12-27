@@ -26,6 +26,7 @@ class ChatActivity : ComponentActivity() {
                 title = "聊天",
                 subtitle = "剧情与 AI 都在这里；轻点自己发的消息可以撤回",
                 onBack = { finish() },
+                showHeader = false,
             ) {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val wide = maxWidth >= 600.dp
