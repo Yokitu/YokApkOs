@@ -28,7 +28,7 @@ data class HomeLayout(
     val grid: List<HomeItem> = emptyList(),
     val dock: List<String> = emptyList(),
     val folders: List<HomeFolder> = emptyList(),
-    val columns: Int = 4,
+    val columns: Int = 5,
     val rows: Int = 4,
     val iconPack: String = "",
     val widgets: List<Int> = emptyList(),
