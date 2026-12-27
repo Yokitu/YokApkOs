@@ -47,6 +47,7 @@ import com.yokitu.yokapkos.TiyoriumActivity
 import com.yokitu.yokapkos.ui.components.SectionCard
 import com.yokitu.yokapkos.ui.onboarding.OnboardingScreen
 import com.yokitu.yokapkos.ui.shell.AppShell
+import com.yokitu.yokapkos.ui.shell.BootScreen
 import com.yokitu.yokapkos.ui.theme.YokTheme
 import com.yokitu.yokapkos.ui.theme.hexToColor
 import kotlinx.coroutines.delay
@@ -71,9 +72,7 @@ fun AppRoot(vm: AppViewModel) {
 
 @Composable
 private fun LoadingScreen() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator()
-    }
+    BootScreen(text = "开机中……", spinning = true)
 }
 
 @Composable
@@ -170,7 +169,7 @@ private fun TaskRow(title: String, subtitle: String, onClick: () -> Unit) {
     }
 }
 
-/** 十章读完后的象征性重启：关机 → 带 Logo 的更新开机屏 → 恭喜弹窗 */
+/** 十章读完后的象征性重启：关机 → 开机屏 → 恭喜弹窗 */
 @Composable
 private fun RebootSequence(onDone: () -> Unit) {
     var step by remember { mutableIntStateOf(0) }
@@ -187,42 +186,10 @@ private fun RebootSequence(onDone: () -> Unit) {
     }
 
     Surface(color = Color.Black, modifier = Modifier.fillMaxSize()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            when (step) {
-                0 -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    BootLogo(alpha = 0.25f, size = 88)
-                    Spacer(modifier = Modifier.height(18.dp))
-                    Text("正在关机…", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodyMedium)
-                }
-
-                1 -> Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(horizontal = 32.dp),
-                ) {
-                    BootLogo(alpha = 1f, size = 112)
-                    Spacer(modifier = Modifier.height(22.dp))
-                    Text(
-                        text = "YokituOS",
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "YokituOS 正在更新，请不要关机，这会花些时间",
-                        color = Color.White.copy(alpha = 0.75f),
-                        style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(modifier = Modifier.height(18.dp))
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(0.7f),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = Color.White.copy(alpha = 0.15f),
-                    )
-                }
-
-                else -> Unit
-            }
+        when (step) {
+            0 -> BootScreen(text = "关机……")
+            1 -> BootScreen(text = "正在更新 YokituOS，请不要关机……")
+            else -> Unit
         }
     }
 
