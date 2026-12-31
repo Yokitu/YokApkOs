@@ -1,23 +1,11 @@
 package com.yokitu.yokapkos.ui
 
-import android.content.Intent
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -27,52 +15,35 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yokitu.yokapkos.AppViewModel
-import com.yokitu.yokapkos.BuildConfig
-import com.yokitu.yokapkos.ChatActivity
-import com.yokitu.yokapkos.R
-import com.yokitu.yokapkos.SettingsActivity
-import com.yokitu.yokapkos.TasksActivity
-import com.yokitu.yokapkos.TiyoriumActivity
-import com.yokitu.yokapkos.ui.components.SectionCard
+import com.yokitu.yokapkos.ui.home.ChatScreen
 import com.yokitu.yokapkos.ui.onboarding.OnboardingScreen
+import com.yokitu.yokapkos.ui.settings.SettingsScreen
 import com.yokitu.yokapkos.ui.shell.AppShell
+import com.yokitu.yokapkos.ui.shell.AppTab
+import com.yokitu.yokapkos.ui.shell.AppTabs
 import com.yokitu.yokapkos.ui.shell.BootScreen
+import com.yokitu.yokapkos.ui.tasks.TaskManagerScreen
 import com.yokitu.yokapkos.ui.theme.YokTheme
 import com.yokitu.yokapkos.ui.theme.hexToColor
 import kotlinx.coroutines.delay
 
 private const val UPDATE_NOTES =
-    "这次更新：\n" +
-        "· Tiyorium 真正上线：可选桌面，一目了然文案按早上/中午/下午/晚上/半夜换，带低电量、日期、音乐播放提醒，长按或菜单键开菜单\n" +
-        "· YokituOS 能上密码了：4~16 位 PIN、字母数字混用、3×3 图案，三种随你挑；Tiyorium 不锁\n" +
-        "· 锁屏长按标题可以缩回去，不输密码也能退回启动器\n" +
-        "· 设置里把角色 / AI / 同步搬去了任务管理器，腾出的位置给了 Yokisogro 工坊（存 .yipp）\n" +
-        "· 电视上方向键不好操作的页，按菜单键都能弹出一张动作菜单\n\n" +
-        "十章都读完了，后面的世界还在搭。谢谢你把这段路走完。"
+    "十章都读完了，后面的世界还在搭。谢谢你把这段路走完。"
 
 @Composable
 fun AppRoot(vm: AppViewModel) {
     when {
-        vm.loading -> LoadingScreen()
+        vm.loading -> BootScreen(text = "开机中……", spinning = true)
         !vm.settings.onboarded -> OnboardingGate(vm)
-        else -> HomeScreen(vm)
+        else -> MainShell(vm)
     }
-}
-
-@Composable
-private fun LoadingScreen() {
-    BootScreen(text = "开机中……", spinning = true)
 }
 
 @Composable
@@ -98,74 +69,33 @@ private fun OnboardingGate(vm: AppViewModel) {
     }
 }
 
-/** 主页 = 多任务菜单 */
+/** 主界面：聊天 / 任务管理器 / 设置 三个标签，共用一个 Activity */
 @Composable
-private fun HomeScreen(vm: AppViewModel) {
-    val context = LocalContext.current
+private fun MainShell(vm: AppViewModel) {
+    var tab by remember { mutableStateOf(AppTab.CHAT) }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        AppShell(
-            vm = vm,
-            title = "YokituOS",
-            subtitle = BuildConfig.VERSION_NAME + " · 多任务",
-        ) {
-            Column(
-                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                SectionCard(title = "现在", subtitle = "一眼就能看到的数") {
-                    Text(
-                        text = vm.settings.displayName + " · 好感 " + vm.affinity +
-                            " · 心情 " + vm.mood + " · 糖果 " + vm.candy + " · 小花 " + vm.flower,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+    AppShell(
+        vm = vm,
+        title = "YokituOS",
+        showHeader = false,
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val wide = maxWidth >= 600.dp
+            Column(modifier = Modifier.fillMaxSize()) {
+                AppTabs(selected = tab, onSelect = { tab = it })
+                Box(modifier = Modifier.weight(1f)) {
+                    when (tab) {
+                        AppTab.CHAT -> ChatScreen(vm, wide = wide)
+                        AppTab.TASKS -> TaskManagerScreen(vm)
+                        AppTab.SETTINGS -> SettingsScreen(vm)
+                    }
                 }
-
-                Text("多任务", style = MaterialTheme.typography.titleMedium)
-
-                TaskRow("聊天 / AI", "剧情、多角色对话、AI 模式") {
-                    context.startActivity(Intent(context, ChatActivity::class.java))
-                }
-                TaskRow("任务管理器", "数值曲线、角色、AI 供应商、同步剧情、隐私仪表盘") {
-                    context.startActivity(Intent(context, TasksActivity::class.java))
-                }
-                TaskRow("设置", "外观、备份、系统开关、Yokisogro（Scratch 式工坊）") {
-                    context.startActivity(Intent(context, SettingsActivity::class.java))
-                }
-                TaskRow("Tiyorium", "启动器、一目了然、密码") {
-                    context.startActivity(Intent(context, TiyoriumActivity::class.java))
-                }
-
-                Text(
-                    text = "遇到不会用的页面，晃一下手机，或在弹窗菜单里选「查看帮助」；电视上按菜单键。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
-
-        if (vm.reboot) {
-            RebootSequence(onDone = { vm.dismissReboot() })
-        }
     }
-}
 
-@Composable
-private fun TaskRow(title: String, subtitle: String, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+    if (vm.reboot) {
+        RebootSequence(onDone = { vm.dismissReboot() })
     }
 }
 
@@ -201,14 +131,4 @@ private fun RebootSequence(onDone: () -> Unit) {
             confirmButton = { TextButton(onClick = onDone) { Text("重新开机") } },
         )
     }
-}
-
-@Composable
-private fun BootLogo(alpha: Float, size: Int) {
-    Image(
-        painter = painterResource(id = R.drawable.ic_boot_logo),
-        contentDescription = null,
-        colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary.copy(alpha = alpha)),
-        modifier = Modifier.size(size.dp).background(Color.Transparent),
-    )
 }

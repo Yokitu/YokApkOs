@@ -3,7 +3,6 @@ package com.yokitu.yokapkos.ui.lock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -40,8 +38,8 @@ import com.yokitu.yokapkos.ui.components.TvMenuDialog
 import com.yokitu.yokapkos.ui.components.menuKey
 
 /**
- * 启动锁屏：YokituOS 要密码，Tiyorium 不要。
- * 长按标题可以「缩回去」；电视遥控器按菜单键弹菜单。
+ * 启动锁屏：YokituOS 要密码。
+ * 电视遥控器按菜单键弹菜单。
  */
 @Composable
 fun LockScreen(
@@ -50,13 +48,11 @@ fun LockScreen(
     title: String = "YokituOS",
     subtitle: String? = null,
     onUnlocked: () -> Unit,
-    onDismiss: () -> Unit,
 ) {
     var error by remember { mutableStateOf<String?>(null) }
-    var menu by remember { mutableStateOf(false) }
     val accent = MaterialTheme.colorScheme.primary
 
-    Surface(color = Color.Black, modifier = Modifier.fillMaxSize().menuKey { menu = true }) {
+    Surface(color = Color.Black, modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier.fillMaxSize().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -66,11 +62,10 @@ fun LockScreen(
                 text = title,
                 color = Color.White,
                 style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { onDismiss() }) },
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = subtitle ?: "长按标题可以缩回去",
+                text = subtitle ?: "输入密码进入",
                 color = Color.White.copy(alpha = 0.45f),
                 style = MaterialTheme.typography.labelSmall,
             )
@@ -105,21 +100,7 @@ fun LockScreen(
                     TextButton(onClick = onUnlocked) { Text("进入", color = accent) }
                 }
             }
-
-            Spacer(modifier = Modifier.height(18.dp))
-            TextButton(onClick = onDismiss) { Text("缩回去", color = Color.White.copy(alpha = 0.5f)) }
         }
-    }
-
-    if (menu) {
-        TvMenuDialog(
-            title = "YokituOS",
-            items = listOf(
-                "缩回去" to { onDismiss() },
-                "说明：密码在 Tiyorium 设置里改" to {},
-            ),
-            onDismiss = { menu = false },
-        )
     }
 }
 
