@@ -1,20 +1,17 @@
 package com.yokitu.yokapkos.ui.home
 
-import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -63,8 +59,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yokitu.yokapkos.AppViewModel
-import com.yokitu.yokapkos.SettingsActivity
-import com.yokitu.yokapkos.TasksActivity
 import com.yokitu.yokapkos.data.AFFINITY_MAX
 import com.yokitu.yokapkos.data.ChatMessage
 import com.yokitu.yokapkos.data.ChatRole
@@ -75,7 +69,6 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun ChatScreen(vm: AppViewModel, wide: Boolean = false) {
-    val context = LocalContext.current
     val listState = rememberLazyListState()
     val messageCount = vm.messages.size
     var pendingUndo by remember { mutableStateOf<ChatMessage?>(null) }
@@ -110,12 +103,6 @@ fun ChatScreen(vm: AppViewModel, wide: Boolean = false) {
         }
 
         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-            ChatTabs(
-                onTasks = { context.startActivity(Intent(context, TasksActivity::class.java)) },
-                onSettings = { context.startActivity(Intent(context, SettingsActivity::class.java)) },
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.8.dp)
-
             Column(modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 20.dp)) {
                 Spacer(modifier = Modifier.height(16.dp))
                 ChapterTitleBar(vm = vm)
@@ -196,44 +183,6 @@ fun ChatScreen(vm: AppViewModel, wide: Boolean = false) {
                     vm.giveBackCandy()
                 }) { Text("还给他") }
             },
-        )
-    }
-}
-
-/** 顶部三格：聊天 / 任务管理器 / 设置 */
-@Composable
-private fun ChatTabs(onTasks: () -> Unit, onSettings: () -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth()) {
-        TabItem(label = "聊天", selected = true, onClick = { })
-        TabItem(label = "任务管理器", selected = false, onClick = onTasks)
-        TabItem(label = "设置", selected = false, onClick = onSettings)
-    }
-}
-
-@Composable
-private fun RowScope.TabItem(label: String, selected: Boolean, onClick: () -> Unit) {
-    val accent = MaterialTheme.colorScheme.primary
-    Column(
-        modifier = Modifier.weight(1f).clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            modifier = Modifier.fillMaxWidth().height(50.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 16.sp,
-                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                maxLines = 1,
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(2.5.dp)
-                .background(if (selected) accent else Color.Transparent),
         )
     }
 }
