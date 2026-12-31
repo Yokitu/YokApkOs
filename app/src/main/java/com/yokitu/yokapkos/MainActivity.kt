@@ -43,7 +43,6 @@ class MainActivity : ComponentActivity() {
                         style = LockStore.style(context),
                         secret = LockStore.secret(context),
                         onUnlocked = { unlocked = true },
-                        onDismiss = { finish() },
                     )
                 }
             }

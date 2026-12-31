@@ -2,7 +2,7 @@ package com.yokitu.yokapkos.data
 
 import android.content.Context
 
-/** 启动密码：4~16 位 PIN / 字母数字混用 / 3×3 图案。Tiyorium 不读这个。 */
+/** 启动密码：4~16 位 PIN / 字母数字混用 / 3×3 图案。 */
 object LockStore {
 
     private const val PREFS = "yok_lock"
