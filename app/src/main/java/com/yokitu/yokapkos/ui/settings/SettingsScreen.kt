@@ -1,6 +1,7 @@
 package com.yokitu.yokapkos.ui.settings
 
 import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -40,8 +42,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.yokitu.yokapkos.AppViewModel
 import com.yokitu.yokapkos.BuildConfig
-import com.yokitu.yokapkos.TiyoriumSettingsActivity
-import com.yokitu.yokapkos.YokisogroActivity
 import com.yokitu.yokapkos.data.AFFINITY_MAX
 import com.yokitu.yokapkos.data.MOOD_MAX
 import com.yokitu.yokapkos.ui.components.SectionCard
@@ -56,7 +56,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 设置页：角色 / AI / 同步已经搬到任务管理器，这里只留外观、数据、系统和 Yokisogro 入口 */
+/** 设置页：外观、备份、系统；角色 / AI / 同步在任务管理器 */
 @Composable
 fun SettingsScreen(vm: AppViewModel) {
     val context = LocalContext.current
@@ -64,6 +64,7 @@ fun SettingsScreen(vm: AppViewModel) {
 
     var name by remember(vm.settings.userName) { mutableStateOf(vm.settings.userName) }
     var seedText by remember(vm.settings.themeSeed) { mutableStateOf(vm.settings.themeSeed) }
+    var askExtension by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(contract = ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -129,16 +130,16 @@ fun SettingsScreen(vm: AppViewModel) {
             ) { Text("保存称呼") }
         }
 
-        SectionCard(title = "Yokisogro", subtitle = "像写 Scratch 那样写剧情：摆块、连成一段，存成 角色名.yipp") {
+        SectionCard(title = "TurboWarp 扩展", subtitle = "剧情工坊以浏览器扩展形式提供，本地草稿、不回写官档") {
             Text(
-                text = "角色切换、AI 供应商、剧情同步都搬到任务管理器了；这里只留工坊。",
+                text = "角色切换、AI 供应商、剧情同步都在任务管理器；这里只留扩展入口。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Button(
-                onClick = { context.startActivity(Intent(context, YokisogroActivity::class.java)) },
+                onClick = { askExtension = true },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("打开 Yokisogro") }
+            ) { Text("下载 TurboWarp 扩展") }
         }
 
         SectionCard(title = "外观", subtitle = "主题色不锁死；开机 Logo 也跟着变色") {
@@ -207,7 +208,7 @@ fun SettingsScreen(vm: AppViewModel) {
             OutlinedButton(
                 onClick = { exportLauncher.launch("backup_" + backupStamp() + ".ykos") },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("导出备份（backup_日期_时间.ykos）") }
+            ) { Text("导出备份") }
             OutlinedButton(
                 onClick = { importLauncher.launch(arrayOf("*/*")) },
                 modifier = Modifier.fillMaxWidth(),
@@ -234,9 +235,6 @@ fun SettingsScreen(vm: AppViewModel) {
                 }
                 Switch(checked = vm.settings.shakeHelp, onCheckedChange = { vm.setShakeHelp(it) })
             }
-            TextButton(onClick = {
-                context.startActivity(Intent(context, TiyoriumSettingsActivity::class.java))
-            }) { Text("启动器设置（密码 / 一目了然）") }
         }
 
         Text(
@@ -246,7 +244,26 @@ fun SettingsScreen(vm: AppViewModel) {
             modifier = Modifier.padding(bottom = 8.dp),
         )
     }
+
+    if (askExtension) {
+        AlertDialog(
+            onDismissRequest = { askExtension = false },
+            title = { Text("下载 TurboWarp 扩展？") },
+            text = { Text("将在浏览器打开扩展脚本：\n" + EXTENSION_URL) },
+            confirmButton = {
+                TextButton(onClick = {
+                    askExtension = false
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(EXTENSION_URL)))
+                    }
+                }) { Text("打开") }
+            },
+            dismissButton = { TextButton(onClick = { askExtension = false }) { Text("算了") } },
+        )
+    }
 }
+
+private const val EXTENSION_URL = "https://tiry.itlaozai.top/sb3/tiryextension.js"
 
 @Composable
 private fun ThemeChip(label: String, mode: Int, vm: AppViewModel) {
