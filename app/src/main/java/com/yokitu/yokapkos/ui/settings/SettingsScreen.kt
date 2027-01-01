@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.yokitu.yokapkos.AppViewModel
 import com.yokitu.yokapkos.BuildConfig
 import com.yokitu.yokapkos.data.AFFINITY_MAX
+import com.yokitu.yokapkos.data.LockStore
 import com.yokitu.yokapkos.data.MOOD_MAX
 import com.yokitu.yokapkos.ui.components.SectionCard
 import com.yokitu.yokapkos.ui.components.SettingField
@@ -65,6 +66,7 @@ fun SettingsScreen(vm: AppViewModel) {
     var name by remember(vm.settings.userName) { mutableStateOf(vm.settings.userName) }
     var seedText by remember(vm.settings.themeSeed) { mutableStateOf(vm.settings.themeSeed) }
     var askExtension by remember { mutableStateOf(false) }
+    var lockSettings by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(contract = ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -113,14 +115,19 @@ fun SettingsScreen(vm: AppViewModel) {
         }
     }
 
+    if (lockSettings) {
+        LockSettingsScreen(vm = vm, onBack = { lockSettings = false })
+        return
+    }
+
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("设置", style = MaterialTheme.typography.headlineSmall)
 
-        SectionCard(title = "账户", subtitle = "角色对你的称呼，只存在本机") {
-            SettingField(label = "用户名", value = name, onValueChange = { name = it }, placeholder = "2–16 个字符")
+        SectionCard(title = "称呼", subtitle = "作为所有角色的默认称呼；可在角色里单独改，只存在本机") {
+            SettingField(label = "称呼（默认）", value = name, onValueChange = { name = it }, placeholder = "2–16 个字符")
             Button(
                 onClick = {
                     vm.saveProfile(name, vm.settings.aiBaseUrl, vm.settings.aiApiKey, vm.settings.aiModel)
@@ -220,6 +227,20 @@ fun SettingsScreen(vm: AppViewModel) {
             )
             OutlinedButton(onClick = { vm.replayOnboarding() }, modifier = Modifier.fillMaxWidth()) {
                 Text("重新观看新手引导")
+            }
+        }
+
+        SectionCard(title = "隐私", subtitle = "锁屏密码与本机权限") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("锁屏密码", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = LockStore.styleName(LockStore.style(context)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = { lockSettings = true }) { Text("设置") }
             }
         }
 
