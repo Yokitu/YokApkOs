@@ -89,6 +89,8 @@ data class AppSettings(
     val characters: List<CharacterDef> = defaultCharacters(),
     val activeCharacterId: String = OFFICIAL_CHARACTER_ID,
     val shakeHelp: Boolean = true,
+    /** 每个角色对玩家的独立称呼；缺省回退 userName */
+    val nameOverrides: Map<String, String> = emptyMap(),
 ) {
     val isCustomPersona: Boolean get() = personaMode == 1
 
@@ -99,6 +101,10 @@ data class AppSettings(
 
     val displayName: String
         get() = if (isCustomPersona) customName.ifBlank { "自定义角色" } else activeCharacter.name
+
+    /** 某个角色对玩家的称呼：有覆盖用覆盖，否则用全局默认 */
+    fun addressFor(characterKey: String): String =
+        nameOverrides[characterKey]?.takeIf { it.isNotBlank() }?.trim() ?: userName
 }
 
 enum class ChatRole { NARRATION, YOCITU, USER, SYSTEM }
