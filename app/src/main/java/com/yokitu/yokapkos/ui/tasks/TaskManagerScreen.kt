@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,8 +33,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardOptions
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.yokitu.yokapkos.AppViewModel
 import com.yokitu.yokapkos.data.ShizukuHelper
 import com.yokitu.yokapkos.data.StatPoint
@@ -135,40 +140,81 @@ fun TaskManagerScreen(vm: AppViewModel) {
             ) { Text("重新读一下记录") }
         }
 
-        SectionCard(title = "角色", subtitle = "换角色也在这里，不占设置页了") {
+        SectionCard(title = "角色", subtitle = "换角色也在这里；称呼可按角色单独改") {
             vm.settings.characters.forEach { c ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(
                         selected = vm.settings.activeCharacterId == c.key,
                         onClick = { vm.setActiveCharacter(c.key) },
                     )
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(c.name, style = MaterialTheme.typography.bodyLarge)
                         Text(
                             text = c.persona.take(26).ifBlank { "（还没写人设）" },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        OutlinedTextField(
+                            value = vm.addressFor(c.key),
+                            onValueChange = { vm.saveAddressFor(c.key, it) },
+                            label = { Text("称呼（ta 怎么叫你）") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }
         }
 
-        SectionCard(title = "AI 供应商", subtitle = "换接口地址和模型，Key 不会动") {
-            Text(
-                text = "现在：" + vm.settings.aiBaseUrl + " · " + vm.settings.aiModel,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            PROVIDERS.forEach { p ->
-                OutlinedButton(
-                    onClick = {
-                        vm.saveProfile(vm.settings.userName, p.baseUrl, vm.settings.aiApiKey, p.model)
-                        vm.notify("已切到 " + p.name + "；Key 不对就去设置里改")
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(p.name + " · " + p.model) }
+        SectionCard(title = "AI 供应商", subtitle = "任何 OpenAI 兼容接口；填完保存") {
+            var baseUrl by remember(vm.settings.aiBaseUrl) { mutableStateOf(vm.settings.aiBaseUrl) }
+            var apiKey by remember(vm.settings.aiApiKey) { mutableStateOf(vm.settings.aiApiKey) }
+            var model by remember(vm.settings.aiModel) { mutableStateOf(vm.settings.aiModel) }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PROVIDERS.forEach { p ->
+                    FilterChip(
+                        selected = baseUrl == p.baseUrl && model == p.model,
+                        onClick = { baseUrl = p.baseUrl; model = p.model },
+                        label = { Text(p.name) },
+                    )
+                }
             }
+
+            OutlinedTextField(
+                value = baseUrl,
+                onValueChange = { baseUrl = it },
+                label = { Text("Base URL") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = { apiKey = it },
+                label = { Text("API Key") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = model,
+                onValueChange = { model = it },
+                label = { Text("模型名") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedButton(
+                onClick = {
+                    vm.saveProfile(vm.settings.userName, baseUrl, apiKey, model)
+                    vm.notify("AI 设置已保存")
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("保存") }
         }
 
         SectionCard(title = "剧情", subtitle = "从 CNAME 站拉 manifest 和章节") {
