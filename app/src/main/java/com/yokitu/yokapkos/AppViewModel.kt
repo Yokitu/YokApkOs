@@ -101,6 +101,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val personaName: String
         get() = settings.displayName
 
+    /** 当前角色对玩家的称呼（有独立称呼用独立的，否则回退全局默认） */
+    val userAddress: String
+        get() = settings.addressFor(settings.activeCharacter.key)
+
+    fun addressFor(characterKey: String): String = settings.addressFor(characterKey)
+
+    fun saveAddressFor(characterKey: String, raw: String) {
+        val clean = raw.trim()
+        updateSettings { s ->
+            val map = s.nameOverrides.toMutableMap()
+            if (clean.isEmpty()) map.remove(characterKey) else map[characterKey] = clean
+            s.copy(nameOverrides = map)
+        }
+    }
+
     val isCustomPersona: Boolean
         get() = settings.isCustomPersona
 
@@ -516,7 +531,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         candy -= 1
         val phrases = activeCharacter.eatPhrases.ifEmpty { listOf("嗯，甜的。") }
-        phrasePing = phrases.random().fillUserName(settings.userName)
+        phrasePing = phrases.random().fillUserName(userAddress)
         phraseStamp += 1
         persist()
     }
@@ -528,7 +543,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         candy -= 1
         val phrases = activeCharacter.giveBackPhrases.ifEmpty { listOf("……谢谢。") }
-        phrasePing = phrases.random().fillUserName(settings.userName)
+        phrasePing = phrases.random().fillUserName(userAddress)
         phraseStamp += 1
         persist()
     }
@@ -570,7 +585,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val current = settings
         val isLocal = current.aiBaseUrl.contains("localhost") || current.aiBaseUrl.contains("127.0.0.1")
         if (current.aiApiKey.isBlank() && !isLocal) {
-            toast = "还没填 API Key，去「设置 → AI 对话」补上"
+            toast = "还没填 API Key，去「任务管理器 → AI 供应商」补上"
             return
         }
 
@@ -624,7 +639,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         builder.appendLine("对话风格：口语化，简短（一般 1-3 句），不要写长篇独白。")
         builder.appendLine("边界：不做恋爱向、暧昧向互动；不提供有害内容；遇到这类话题自然地带开。")
 
-        if (s.userName.isNotBlank()) builder.appendLine("你对用户的称呼是「" + s.userName + "」。")
+        if (userAddress.isNotBlank()) builder.appendLine("你对用户的称呼是「" + userAddress + "」。")
         builder.appendLine("当前好感度：" + affinity + "（" + AFFINITY_MIN + "-" + AFFINITY_MAX + "，可能为负）。")
         builder.appendLine("当前心情：" + mood + "（" + MOOD_MIN + "-" + MOOD_MAX + "）。")
         builder.appendLine("用户糖果：" + candy + "，小花：" + flower + "。")
@@ -805,7 +820,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val message = ChatMessage(
             id = UUID.randomUUID().toString(),
             role = role.name,
-            text = text.fillUserName(settings.userName),
+            text = text.fillUserName(userAddress),
             at = System.currentTimeMillis(),
             snap = if (role == ChatRole.USER) currentSavePoint() else null,
             speaker = speaker,
