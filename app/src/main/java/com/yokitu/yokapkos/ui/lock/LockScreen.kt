@@ -1,8 +1,7 @@
 package com.yokitu.yokapkos.ui.lock
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,12 +15,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -72,7 +74,7 @@ fun LockScreen(
             Spacer(modifier = Modifier.height(28.dp))
 
             when (style) {
-                LockStore.STYLE_PIN -> PinPad(
+                LockStore.STYLE_PIN -> PinField(
                     secret = secret,
                     accent = accent,
                     error = error,
@@ -80,7 +82,7 @@ fun LockScreen(
                     onUnlocked = onUnlocked,
                 )
 
-                LockStore.STYLE_ALNUM -> AlnumPad(
+                LockStore.STYLE_ALNUM -> AlnumField(
                     secret = secret,
                     error = error,
                     onError = { error = it },
@@ -104,8 +106,9 @@ fun LockScreen(
     }
 }
 
+/** PIN：用 Material 输入框，不自画数字键盘 */
 @Composable
-private fun PinPad(
+private fun PinField(
     secret: String,
     accent: Color,
     error: String?,
@@ -113,66 +116,44 @@ private fun PinPad(
     onUnlocked: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
-
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = if (input.isEmpty()) "输入 PIN" else "●".repeat(input.length),
-            color = if (input.isEmpty()) Color.White.copy(alpha = 0.4f) else Color.White,
-            style = MaterialTheme.typography.titleLarge,
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(
+            value = input,
+            onValueChange = {
+                onError(null)
+                input = it.filter(Char::isDigit).take(16)
+            },
+            label = { Text("数字 PIN") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp),
         )
         if (error != null) {
             Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
         }
-        Spacer(modifier = Modifier.height(16.dp))
-        val rows = listOf(
-            listOf("1", "2", "3"),
-            listOf("4", "5", "6"),
-            listOf("7", "8", "9"),
-            listOf("删", "0", "好"),
-        )
-        rows.forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                row.forEach { key ->
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .background(Color.White.copy(alpha = 0.08f), MaterialTheme.shapes.large)
-                            .clickable {
-                                onError(null)
-                                when (key) {
-                                    "删" -> if (input.isNotEmpty()) input = input.dropLast(1)
-                                    "好" -> if (input == secret) onUnlocked() else {
-                                        onError("不对，再想想")
-                                        input = ""
-                                    }
-
-                                    else -> if (input.length < 16) input += key
-                                }
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = key,
-                            color = if (key == "好") accent else Color.White,
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    }
+        OutlinedButton(
+            onClick = {
+                if (input == secret) onUnlocked() else {
+                    onError("不对，再想想")
+                    input = ""
                 }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-        }
+            },
+            enabled = input.isNotEmpty(),
+        ) { Text("解锁") }
     }
 }
 
 @Composable
-private fun AlnumPad(
+private fun AlnumField(
     secret: String,
     error: String?,
     onError: (String?) -> Unit,
     onUnlocked: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
             value = input,
             onValueChange = {
@@ -183,23 +164,26 @@ private fun AlnumPad(
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+            shape = MaterialTheme.shapes.large,
             modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp),
         )
         if (error != null) {
             Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
         }
-        Spacer(modifier = Modifier.height(10.dp))
-        TextButton(onClick = {
-            if (input == secret) {
-                onUnlocked()
-            } else {
-                onError("不对，再想想")
-                input = ""
-            }
-        }) { Text("解锁", color = MaterialTheme.colorScheme.primary) }
+        OutlinedButton(
+            onClick = {
+                if (input == secret) {
+                    onUnlocked()
+                } else {
+                    onError("不对，再想想")
+                    input = ""
+                }
+            },
+        ) { Text("解锁", color = MaterialTheme.colorScheme.primary) }
     }
 }
 
+/** 3×3 图案：手指划过轨迹依次取点，不用逐个点 */
 @Composable
 private fun PatternPad(
     secret: String,
@@ -208,7 +192,7 @@ private fun PatternPad(
     onError: (String?) -> Unit,
     onUnlocked: () -> Unit,
 ) {
-    var path by remember { mutableStateOf(listOf<Int>()) }
+    val path = remember { mutableStateListOf<Int>() }
     var menu by remember { mutableStateOf(false) }
 
     fun check() {
@@ -217,68 +201,43 @@ private fun PatternPad(
             onUnlocked()
         } else {
             onError("不对，再想想")
-            path = emptyList()
+            path.clear()
         }
     }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.menuKey { menu = true },
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(modifier = Modifier.size(240.dp)) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val step = size.width / 3f
-                val centers = (0..8).map { i ->
-                    Offset(step * (i % 3) + step / 2f, step * (i / 3) + step / 2f)
-                }
-                for (i in 0 until path.size - 1) {
-                    drawLine(
-                        color = accent,
-                        start = centers[path[i]],
-                        end = centers[path[i + 1]],
-                        strokeWidth = 6f,
+        Box(
+            modifier = Modifier
+                .size(240.dp)
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragStart = { off ->
+                            path.clear()
+                            hitNode(off, size.width, path)
+                        },
+                        onDrag = { off, _ -> hitNode(off, size.width, path) },
+                        onDragEnd = { check() },
+                        onDragCancel = { path.clear() },
                     )
-                }
-                centers.forEachIndexed { i, c ->
-                    drawCircle(
-                        color = if (path.contains(i)) accent else Color.White.copy(alpha = 0.25f),
-                        radius = 14f,
-                        center = c,
-                    )
-                }
-            }
-            Column(modifier = Modifier.fillMaxSize()) {
-                for (r in 0..2) {
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        for (c in 0..2) {
-                            val idx = r * 3 + c
-                            Box(
-                                modifier = Modifier.size(80.dp).clickable {
-                                    onError(null)
-                                    if (!path.contains(idx) && path.size < 9) path = path + idx
-                                },
-                            )
-                        }
-                    }
-                }
-            }
+                },
+        ) {
+            CanvasPattern(path = path, accent = accent)
         }
         if (error != null) {
             Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
         }
-        Spacer(modifier = Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(onClick = {
-                onError(null)
-                path = emptyList()
-            }) { Text("重画", color = Color.White.copy(alpha = 0.6f)) }
-            TextButton(
-                enabled = path.size >= 4,
-                onClick = { check() },
-            ) { Text("解锁", color = accent) }
+            TextButton(onClick = { onError(null); path.clear() }) {
+                Text("重画", color = Color.White.copy(alpha = 0.6f))
+            }
+            TextButton(enabled = path.size >= 4, onClick = { check() }) { Text("解锁", color = accent) }
         }
         Text(
-            text = "依次点四个以上圆点；电视上按菜单键逐个选",
+            text = "连续划过四个以上圆点；电视上按菜单键逐个选",
             color = Color.White.copy(alpha = 0.4f),
             style = MaterialTheme.typography.labelSmall,
             textAlign = TextAlign.Center,
@@ -291,16 +250,48 @@ private fun PatternPad(
             items = (0..8).map { idx ->
                 ("第 " + (path.size + 1) + " 步：点 " + (idx / 3 + 1) + " 行 " + (idx % 3 + 1) + " 列") to {
                     onError(null)
-                    if (!path.contains(idx) && path.size < 9) path = path + idx
+                    if (!path.contains(idx) && path.size < 9) path.add(idx)
                 }
             } + listOf(
-                "重画" to {
-                    onError(null)
-                    path = emptyList()
-                },
+                "重画" to { onError(null); path.clear() },
                 "解锁" to { check() },
             ),
             onDismiss = { menu = false },
         )
+    }
+}
+
+/** 命中距离最近的未选圆点 */
+private fun hitNode(off: Offset, boxWidth: Float, path: MutableList<Int>) {
+    val step = boxWidth / 3f
+    val centers = (0..8).map { i ->
+        Offset(step * (i % 3) + step / 2f, step * (i / 3) + step / 2f)
+    }
+    val idx = centers.indexOfFirst { (it - off).getDistance() < step * 0.5f }
+    if (idx >= 0 && !path.contains(idx) && path.size < 9) path.add(idx)
+}
+
+@Composable
+private fun CanvasPattern(path: List<Int>, accent: Color) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val step = size.width / 3f
+        val centers = (0..8).map { i ->
+            Offset(step * (i % 3) + step / 2f, step * (i / 3) + step / 2f)
+        }
+        for (i in 0 until path.size - 1) {
+            drawLine(
+                color = accent,
+                start = centers[path[i]],
+                end = centers[path[i + 1]],
+                strokeWidth = 6f,
+            )
+        }
+        centers.forEachIndexed { i, c ->
+            drawCircle(
+                color = if (path.contains(i)) accent else Color.White.copy(alpha = 0.25f),
+                radius = 14f,
+                center = c,
+            )
+        }
     }
 }
